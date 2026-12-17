@@ -167,9 +167,9 @@ cat <<NOTE
   app    content sniffing        only jpeg/png/gif/webp     (api/lib/image-type.ts)
   edge   high-threat-score challenge, scanner UA block, path traversal block,
          dangerous method block — the zone-wide rules already installed
-  edge   AI bot protection: block; Bot Fight Mode stays OFF on purpose, because
-         it challenges known bots zone-wide and WeChat's server-side image
-         fetcher is one of them — turning it on would break published articles.
+  edge   AI bot policy / AI Labyrinth are zone-level settings; query
+         /zones/$ZONE/bot_management before changing them. 2026-12-17 snapshot:
+         AI bot blocking disabled, Bot Fight Mode off, AI Labyrinth enabled.
   next   Turnstile (free, unlimited) if the quotas prove too loose. Skipped for
          now: a failed challenge would block mainland visitors from uploading.
 NOTE

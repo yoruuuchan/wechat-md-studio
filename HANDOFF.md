@@ -82,7 +82,7 @@ harness 会在父仓库自建分支或 worktree。并行干活必须遵守：
 | 站点 | cc-tokyo-01 `/opt/mopai/app`，Node 直跑 `dist/boot.js`，监听 **127.0.0.1:3100** |
 | 进程 | `mopai.service`（systemd，内存上限 384M，实测吃  35MB）+ `cloudflared-mopai.service` |
 | 入口 | Cloudflare Tunnel → `wechat.yoru-and-akari.dev`，tunnel id `1c05edf4-f1f1-4156-9aa2-8a1ddca0fa14`（ingress 在服务器 `/etc/cloudflared/mopai.yml`） |
-| 门禁 | **站点公开，没有 Cloudflare Access**（2026-10-08 撤掉，之前是邮箱验证只放行站长）。撤的方式：本机的 CF token 只读写不动，于是借一个已登录 dashboard 的浏览器会话，走它的同源代理 `dash.cloudflare.com/api/v4/...` 删掉了两个 Access 应用；同一会话把本站并入了 zone 上那条高威胁分数 challenge 规则（现在 `http.host in {"app..." "wechat..."}`）。`ACCESS_KEY` 只决定谁能用云端草稿箱；排版、上传、复制、导出都不用登录 |
+| 门禁 | **站点公开，没有 Cloudflare Access**（2026-10-08 撤掉，之前是邮箱验证只放行站长）。撤的方式：本机的 CF token 只读写不动，于是借一个已登录 dashboard 的浏览器会话，走它的同源代理 `dash.cloudflare.com/api/v4/...` 删掉了两个 Access 应用；同一会话把本站并入了 zone 上那条高威胁分数 challenge 规则。2026-12-17 为公开 AI 写作入口追加例外：`/skill`、`/skill.md`、`/llms.txt` 不受这条 managed challenge 影响，其余 `wechat` / `app` 路径保持原规则。`ACCESS_KEY` 只决定谁能用云端草稿箱；排版、上传、复制、导出都不用登录 |
 | 图片公网读 | 站点公开之后 `/api/img/*` 自然是公网可读（微信抓图必须匿名可达）。以前那个 bypass Access 应用已随之删除。若将来把门禁关回去，必须同时建一个 bypass 应用放行 `/api/img/*`（`cf-create-access.sh` 里已有这段，路径最具体者优先）；同理若放行 `/api/agent/*`，**绝不能连带放行 `/api/trpc/*`**——那里有 `auth.login` |
 | 防滥用 | 应用层额度（IP 突发限流 / 每 IP 每日 / 访客 24h / 匿名总量封顶 / 字节头判类型）+ **匿名图回收**（`api/lib/anon-gc.ts`：启动 1 分钟后跑一次、之后每 24h，删掉超过 `ANON_GC_DAYS` 且没有云端稿件引用的 `ownerId=0` 图，先 Worker 确认对象已删再删账本行）+ zone 上已有的 WAF 规则。额度、日志与既定取舍见下文 [安全与匿名资源回收](#安全与匿名资源回收) |
 | 图片存储 | Worker `mopai-images` → R2 `mopai-assets`；Worker 持有 R2 binding，**服务器上不存在任何 S3 凭证** |
