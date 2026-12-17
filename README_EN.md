@@ -11,6 +11,8 @@ Reed is a free, open-source typesetting tool that runs in your browser: no insta
 
 **[Open Reed](https://wechat.yoru-and-akari.dev)** · [Browse the theme library](https://wechat.yoru-and-akari.dev/themes) · [AI writing Skill](https://wechat.yoru-and-akari.dev/skill.md)
 
+If an AI client cannot fetch the raw Markdown directly, use the [HTML fallback](https://wechat.yoru-and-akari.dev/skill). Clients that support `llms.txt` can discover the available entry points from the [AI index](https://wechat.yoru-and-akari.dev/llms.txt).
+
 **⭐ If Reed saves you time, please star the repository so more creators can find it.**
 
 ![One Markdown source typeset as a WeChat article, Xiaohongshu cards and a long image](docs/images/reed-one-source-three-outputs.png)

@@ -12,7 +12,7 @@ import { env } from "./lib/env";
 import { clientIp } from "./lib/client-ip";
 import { securityHeaders } from "./lib/security-headers";
 import { warnAboutTokenConfig, warnAboutWeakTokens } from "./lib/agent-auth";
-import { writingSkill } from "./lib/writing-skill";
+import { llmsText, writingSkill, writingSkillHtml } from "./lib/writing-skill";
 import { remoteMcpRouter } from "./remote-mcp-router";
 import { feedbackRouter } from "./feedback-router";
 import { cardTemplatesRouter } from "./card-templates-router";
@@ -35,6 +35,23 @@ app.get("/skill.md", (c) => {
   c.header("Cache-Control", "no-cache");
   c.header("Access-Control-Allow-Origin", "*");
   return c.body(writingSkill);
+});
+
+app.get("/skill", (c) => {
+  // Some AI web readers handle ordinary HTML more reliably than raw Markdown.
+  // This page is generated from the exact same embedded Skill source.
+  c.header("Cache-Control", "no-cache");
+  c.header("Access-Control-Allow-Origin", "*");
+  return c.html(writingSkillHtml);
+});
+
+app.get("/llms.txt", (c) => {
+  // Small discovery document for AI clients. It deliberately points to multiple
+  // equivalent entry points so a client can recover from one fetch path failing.
+  c.header("Content-Type", "text/plain; charset=utf-8");
+  c.header("Cache-Control", "no-cache");
+  c.header("Access-Control-Allow-Origin", "*");
+  return c.body(llmsText);
 });
 
 app.route("/api/remote-mcp", remoteMcpRouter);

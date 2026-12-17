@@ -79,6 +79,24 @@ describe('writing Skill', () => {
     expect(parsed.meta.titles).toEqual(['文章主标题', '另一种表达角度'])
     expect(parsed.blocks.map((b) => b.type)).toEqual(expect.arrayContaining(['heading', 'subheading', 'image', 'quoteBox', 'center', 'signature']))
   })
+
+  it('publishes HTML and llms.txt fallbacks for web-only AI clients', async () => {
+    const html = await browser('/skill')
+    expect(html.status).toBe(200)
+    expect(html.headers.get('content-type')).toContain('text/html')
+    const htmlText = await html.text()
+    expect(htmlText).toContain('芦苇 · 公众号写作与协作 Skill')
+    expect(htmlText).toContain('&lt;https://wechat.yoru-and-akari.dev/skill.md&gt;')
+    expect(htmlText).not.toContain('<https://wechat.yoru-and-akari.dev/skill.md>')
+
+    const llms = await browser('/llms.txt')
+    expect(llms.status).toBe(200)
+    expect(llms.headers.get('content-type')).toContain('text/plain; charset=utf-8')
+    const llmsBody = await llms.text()
+    expect(llmsBody).toContain('https://wechat.yoru-and-akari.dev/skill.md')
+    expect(llmsBody).toContain('https://wechat.yoru-and-akari.dev/skill')
+    expect(llmsBody).toContain('raw.githubusercontent.com/yoruuuchan/wechat-md-studio')
+  })
 })
 
 describe('anonymous single-document MCP', () => {

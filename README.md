@@ -10,6 +10,8 @@
 
 **[在线使用芦苇](https://wechat.yoru-and-akari.dev)** · [浏览主题库](https://wechat.yoru-and-akari.dev/themes) · [AI 写作 Skill](https://wechat.yoru-and-akari.dev/skill.md)
 
+AI 工具若无法直接抓取 Markdown，可改读 [HTML 备用页](https://wechat.yoru-and-akari.dev/skill)；支持 `llms.txt` 的客户端可从 [AI 入口索引](https://wechat.yoru-and-akari.dev/llms.txt) 自动发现这些地址。
+
 **⭐ 觉得芦苇有用，请点右上角的 Star，让更多做内容的人找到它。**
 
 ![同一份 Markdown 原稿，排成公众号文章、小红书卡片和长图](docs/images/reed-one-source-three-outputs.png)

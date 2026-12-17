@@ -8,8 +8,11 @@ description: 为芦苇（Reed，wechat-md-studio）撰写可直接使用的公�
 芦苇（Reed）是一套人与 AI 围绕同一份内容协作的创作工具，目前主要服务微信公众号。
 品牌句：人是一根会思考的芦苇。
 
-公开地址：<https://wechat.yoru-and-akari.dev/skill.md>。站点与仓库的
-`skills/wechat-typesetter/SKILL.md` 使用同一份源文件。
+公开地址优先读取 <https://wechat.yoru-and-akari.dev/skill.md>。如果当前 AI 无法抓取原始 Markdown，
+改读 HTML 备用页 <https://wechat.yoru-and-akari.dev/skill>；若整个站点抓取链路不可用，再读
+<https://raw.githubusercontent.com/yoruuuchan/wechat-md-studio/master/skills/wechat-typesetter/SKILL.md>。
+AI 入口索引见 <https://wechat.yoru-and-akari.dev/llms.txt>。这些入口均指向同一份
+`skills/wechat-typesetter/SKILL.md` 源文件，不分别维护。
 
 ## 一、先写稿：网页版 AI 到这里就够用
 
