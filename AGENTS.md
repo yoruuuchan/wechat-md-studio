@@ -1,6 +1,6 @@
 # Agent 工作入口
 
-适用于 Codex、Claude Code 及其他开发 Agent。先读 [README](README.md)，再按下面的入口定位任务。
+适用于 Codex、Claude Code 及其他开发 Agent。首次进入或不熟悉项目背景时先读 [README](README.md)；熟悉后直接按下面的任务入口定位模块与资料。
 本文路径以含 `package.json` 的应用根目录为基准；在本地伞仓库中，该目录是当前 worktree 的 `app/`。
 
 ## 项目基线与模块导航
@@ -32,7 +32,7 @@
 
 | 任务范围 | 必读资料 |
 |---|---|
-| 所有任务 | 本文件 + [README](README.md)；先读涉及模块的现有实现和测试，再修改 |
+| 所有任务 | 本文件（首次进入或不熟项目背景时读 [README](README.md)）；先读涉及模块的现有实现和测试，再修改 |
 | 部署 / 服务端 / Cloudflare | [HANDOFF](HANDOFF.md)、[配置说明](docs/configuration.md)、涉及的 API / schema / 运维脚本 |
 | 主题 / License / attribution | [THEME-SOURCES](THEME-SOURCES.md)、`theme-sources.ts` / `theme-meta.ts`、涉及 Theme 的 `meta.origin`、`credits.ts`、对应许可证副本与 `LICENSES/NOTICE.md` |
 | 微信排版 / renderer | [渲染与图片](docs/rendering.md)、`parse.ts` / `render.ts` / `theme-kit.ts`、相关测试、`scripts/verify-themes.ts`；公式另读 `math-sanitize.ts` |
