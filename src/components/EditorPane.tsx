@@ -19,9 +19,39 @@ import {
   type Completion,
   type CompletionContext,
 } from '@codemirror/autocomplete'
-import { markdown, markdownLanguage } from '@codemirror/lang-markdown'
-import { HighlightStyle, syntaxHighlighting } from '@codemirror/language'
+import { Emoji, GFM, Subscript, Superscript, parser as markdownParser } from '@lezer/markdown'
+import {
+  HighlightStyle,
+  Language,
+  LanguageSupport,
+  defineLanguageFacet,
+  languageDataProp,
+  syntaxHighlighting,
+} from '@codemirror/language'
 import { tags } from '@lezer/highlight'
+
+// Build the Markdown LanguageSupport directly on @lezer/markdown so we avoid
+// @codemirror/lang-markdown's unconditional @codemirror/lang-html import
+// (HTML/JS/CSS Lezer parsers, ~180 KB); Reed's dialect has html: false.
+const mdFacet = defineLanguageFacet({
+  commentTokens: { block: { open: '<!--', close: '-->' } },
+  closeBrackets: { brackets: ['(', '[', '{', "'", '"', '`'] },
+})
+
+const mdLanguage = new Language(
+  mdFacet,
+  markdownParser.configure([
+    GFM,
+    Subscript,
+    Superscript,
+    Emoji,
+    { props: [languageDataProp.add({ Document: mdFacet })] },
+  ]),
+  [],
+  'markdown',
+)
+
+const mdSupport = new LanguageSupport(mdLanguage)
 import type { EditorScrollHandle } from '@/hooks/useSyncScroll'
 import { t } from '@/lib/i18n'
 import type { MsgKey } from '@/lib/i18n.zh'
@@ -457,7 +487,7 @@ const EditorPane = forwardRef<EditorHandle, Props>(function EditorPane(
         history(),
         gzhKeymap,
         keymap.of([...completionKeymap, ...closeBracketsKeymap, ...defaultKeymap, ...historyKeymap]),
-        markdown({ base: markdownLanguage }),
+        mdSupport,
         syntaxHighlighting(mdHighlight),
         closeBrackets(),
         autocompletion({

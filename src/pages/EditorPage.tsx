@@ -13,9 +13,7 @@ import EditorPane, { type EditorHandle, type EditorViewState } from '@/component
 import MarkdownToolbar, { type BrushMode, type ToolbarAction, type ToolbarState } from '@/components/MarkdownToolbar'
 import PreviewPane from '@/components/PreviewPane'
 import SidePanel, { type SidePanelTab } from '@/components/SidePanel'
-import RatioPicker from '@/components/RatioPicker'
-import ManualCropper from '@/components/ManualCropper'
-import PublishPreflight, { type PublishAction } from '@/components/PublishPreflight'
+import type { PublishAction } from '@/components/PublishPreflight'
 import { buildPreflight, type DiagramState, type PreflightLocation, type PreflightReport } from '@/lib/preflight'
 import { useSyncScroll, type PreviewScrollHandle } from '@/hooks/useSyncScroll'
 import { createMathRenderer, documentFormulas, type MathSnapshot } from '@/lib/math'
@@ -71,10 +69,6 @@ import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from '
 import PaneSwitcher, { type EditorPaneId } from '@/components/PaneSwitcher'
 import { useDocs, UNDO_DELETE_MS, type BundleCloudResult } from '@/hooks/useDocs'
 import { useRemoteMcp } from '@/hooks/useRemoteMcp'
-import AiWritingDialog from '@/components/AiWritingDialog'
-import AiDiagramDialog from '@/components/AiDiagramDialog'
-import RemoteMcpDialog from '@/components/RemoteMcpDialog'
-import OnboardingTour from '@/components/OnboardingTour'
 import { useAuth } from '@/hooks/useAuth'
 import { trpc } from '@/providers/trpc'
 import { MaxImageBytes } from '@contracts/constants'
@@ -89,16 +83,6 @@ import {
 } from '@/lib/image'
 import type { UploadSizeChoice } from '@/lib/image-compress'
 import { DEFAULT_CAROUSEL_RATIO, type Block, type CarouselRatio, type Doc } from '@/lib/types'
-import {
-  MAX_BUNDLE_BYTES,
-  bundleFilename,
-  docxToDocxImport,
-  parseBundle,
-  parseMarkdownFile,
-  safeFilename,
-  toBundle,
-  toMarkdownFile,
-} from '@/lib/import-export'
 import { hasSeenOnboarding } from '@/lib/onboarding'
 import {
   applyImageWriteTarget,
@@ -126,6 +110,13 @@ import { getLoadedLongTemplate } from '@/lib/card-template'
 
 const CardsView = lazy(() => import('@/components/CardsView'))
 const LongImageView = lazy(() => import('@/components/LongImageView'))
+const RatioPicker = lazy(() => import('@/components/RatioPicker'))
+const ManualCropper = lazy(() => import('@/components/ManualCropper'))
+const PublishPreflight = lazy(() => import('@/components/PublishPreflight'))
+const AiWritingDialog = lazy(() => import('@/components/AiWritingDialog'))
+const AiDiagramDialog = lazy(() => import('@/components/AiDiagramDialog'))
+const RemoteMcpDialog = lazy(() => import('@/components/RemoteMcpDialog'))
+const OnboardingTour = lazy(() => import('@/components/OnboardingTour'))
 
 function plainTextOf(html: string): string {
   const div = document.createElement('div')
@@ -887,7 +878,7 @@ export default function EditorPage() {
 
   const handleCopy = () => void startPublish('copy')
 
-  const exportHtml = (kind: 'clean' | 'page', allowUnfinished: boolean, notices?: PreflightReport) => {
+  const exportHtml = async (kind: 'clean' | 'page', allowUnfinished: boolean, notices?: PreflightReport) => {
     // A download is the last irreversible step here; the placeholder check is
     // therefore repeated even when the caller already looked a moment ago.
     const blocked = blockedBodyReason()
@@ -895,6 +886,7 @@ export default function EditorPage() {
       toast.error(blocked)
       return
     }
+    const { safeFilename } = await import('@/lib/import-export')
     const { article, doc, snapshot } = currentArticle()
     const name = doc?.name || t('io.fallbackArticle')
     const { html } = renderDoc(article, theme, settings.sig, resolveImgSrc, (tex, display) =>
@@ -959,7 +951,7 @@ export default function EditorPage() {
 
   const runPublish = (kind: PublishAction, allowUnfinished: boolean, notices?: PreflightReport) => {
     if (kind === 'copy') void copyArticle(notices)
-    else exportHtml(kind, allowUnfinished, notices)
+    else void exportHtml(kind, allowUnfinished, notices)
   }
 
   /**
@@ -1033,9 +1025,13 @@ export default function EditorPage() {
     if (kind === 'markdown') {
       const doc = docsRef.current.find((d) => d.id === activeIdRef.current)
       const name = doc?.name || t('io.fallbackArticle')
-      const f = toMarkdownFile(name, doc?.content ?? '')
-      downloadFile(f.filename, f.content, f.mime)
-      toast.success(t('editor.toast.exportedMarkdown'), { description: t('editor.toast.exportedMarkdownDesc') })
+      const content = doc?.content ?? ''
+      void (async () => {
+        const { toMarkdownFile } = await import('@/lib/import-export')
+        const f = toMarkdownFile(name, content)
+        downloadFile(f.filename, f.content, f.mime)
+        toast.success(t('editor.toast.exportedMarkdown'), { description: t('editor.toast.exportedMarkdownDesc') })
+      })()
       return
     }
     if (kind === 'bundle') {
@@ -1043,7 +1039,10 @@ export default function EditorPage() {
       // memory. Fetch every missing one first — a backup that silently
       // contained empty articles would be worse than no backup at all.
       void (async () => {
-        const res = await hydrateAllForExport()
+        const [res, { bundleFilename, toBundle }] = await Promise.all([
+          hydrateAllForExport(),
+          import('@/lib/import-export'),
+        ])
         if (!res.ok) {
           toast.error(t('editor.toast.bundleFailed'), { description: res.message, duration: 9000 })
           return
@@ -1058,7 +1057,10 @@ export default function EditorPage() {
 
   /** Upload the images a Word document carried and fill them back into the placeholders. */
   const importDocx = async (file: File) => {
-    const { htmlToDialect } = await import('@/lib/rich-paste')
+    const [{ htmlToDialect }, { docxToDocxImport, safeFilename }] = await Promise.all([
+      import('@/lib/rich-paste'),
+      import('@/lib/import-export'),
+    ])
     const imported = await docxToDocxImport(await file.arrayBuffer(), htmlToDialect)
     let markdown = imported.markdown
     if (imported.images.length) {
@@ -1152,6 +1154,7 @@ export default function EditorPage() {
         await importDocx(file)
         return
       }
+      const { MAX_BUNDLE_BYTES, parseBundle, parseMarkdownFile } = await import('@/lib/import-export')
       if (kind === 'bundle' && file.size > MAX_BUNDLE_BYTES) {
         toast.error(t('editor.toast.bundleUnreadable'), {
           description: t('io.reason.tooLarge', {
@@ -2277,78 +2280,106 @@ export default function EditorPage() {
           )}
         </div>
       )}
-      <AiWritingDialog open={aiWritingOpen} onOpenChange={setAiWritingOpen} />
-      <AiDiagramDialog open={aiDiagramOpen} onOpenChange={setAiDiagramOpen} />
-      <RemoteMcpDialog open={remoteMcpOpen} onOpenChange={setRemoteMcpOpen} doc={activeDoc} remote={remoteMcp} />
-      <OnboardingTour run={tourRun} onEnd={endTour} />
-      <PublishPreflight
-        report={preflightReport}
-        action={pendingPublish.current ?? 'copy'}
-        onClose={() => setPreflightReport(null)}
-        onConfirm={confirmPublish}
-        onJump={jumpToLocation}
-      />
+      {aiWritingOpen && (
+        <Suspense fallback={null}>
+          <AiWritingDialog open={aiWritingOpen} onOpenChange={setAiWritingOpen} />
+        </Suspense>
+      )}
+      {aiDiagramOpen && (
+        <Suspense fallback={null}>
+          <AiDiagramDialog open={aiDiagramOpen} onOpenChange={setAiDiagramOpen} />
+        </Suspense>
+      )}
+      {remoteMcpOpen && (
+        <Suspense fallback={null}>
+          <RemoteMcpDialog open={remoteMcpOpen} onOpenChange={setRemoteMcpOpen} doc={activeDoc} remote={remoteMcp} />
+        </Suspense>
+      )}
+      {tourRun > 0 && (
+        <Suspense fallback={null}>
+          <OnboardingTour run={tourRun} onEnd={endTour} />
+        </Suspense>
+      )}
+      {preflightReport !== null && (
+        <Suspense fallback={null}>
+          <PublishPreflight
+            report={preflightReport}
+            action={pendingPublish.current ?? 'copy'}
+            onClose={() => setPreflightReport(null)}
+            onConfirm={confirmPublish}
+            onJump={jumpToLocation}
+          />
+        </Suspense>
+      )}
 
-      <RatioPicker
-        open={frameTask !== null && manualOpen === false}
-        label={frameTask?.item?.no ?? ''}
-        alt={frameTask?.item?.alt || frameTask?.files[0]?.name || ''}
-        current={frameTask?.item?.ratio}
-        locked={Boolean(frameTask?.locked)}
-        mode={frameTask?.mode ?? 'loose'}
-        fence={frameTask?.item?.kind === '画廊' ? ':::gallery' : ':::carousel'}
-        size={settings.uploadSize}
-        oversize={oversizeUpload}
-        busy={uploadingKey !== null}
-        onCancel={() => setFrameTask(null)}
-        onManual={(picked) => {
-          if (!frameTask) return
-          setFrameTask({ ...frameTask, ratio: picked })
-          setManualOpen(true)
-        }}
-        onConfirm={(ratio, size) => {
-          const task = frameTask
-          setFrameTask(null)
-          if (!task) return
-          // The confirmed pick becomes the remembered default for the next
-          // upload. Carousel confirmations never change it, so this stays quiet
-          // for the cropping paths where the tiers are not offered.
-          if (size !== settings.uploadSize) setSettings((s) => ({ ...s, uploadSize: size }))
-          const next = { ...task, uploadSize: size }
-          if (task.mode === 'carousel' && task.item && ratio) {
-            void uploadToGroup(next.files, task.item, ratio, next.docId)
-          } else {
-            // Sidebar tasks fill their image slot; editor tasks insert at their
-            // captured position. Keep that distinction through the picker.
-            void uploadLoose(next.files, ratio, next)
-          }
-        }}
-      />
+      {frameTask !== null && manualOpen === false && (
+        <Suspense fallback={null}>
+          <RatioPicker
+            open
+            label={frameTask?.item?.no ?? ''}
+            alt={frameTask?.item?.alt || frameTask?.files[0]?.name || ''}
+            current={frameTask?.item?.ratio}
+            locked={Boolean(frameTask?.locked)}
+            mode={frameTask?.mode ?? 'loose'}
+            fence={frameTask?.item?.kind === '画廊' ? ':::gallery' : ':::carousel'}
+            size={settings.uploadSize}
+            oversize={oversizeUpload}
+            busy={uploadingKey !== null}
+            onCancel={() => setFrameTask(null)}
+            onManual={(picked) => {
+              if (!frameTask) return
+              setFrameTask({ ...frameTask, ratio: picked })
+              setManualOpen(true)
+            }}
+            onConfirm={(ratio, size) => {
+              const task = frameTask
+              setFrameTask(null)
+              if (!task) return
+              // The confirmed pick becomes the remembered default for the next
+              // upload. Carousel confirmations never change it, so this stays quiet
+              // for the cropping paths where the tiers are not offered.
+              if (size !== settings.uploadSize) setSettings((s) => ({ ...s, uploadSize: size }))
+              const next = { ...task, uploadSize: size }
+              if (task.mode === 'carousel' && task.item && ratio) {
+                void uploadToGroup(next.files, task.item, ratio, next.docId)
+              } else {
+                // Sidebar tasks fill their image slot; editor tasks insert at their
+                // captured position. Keep that distinction through the picker.
+                void uploadLoose(next.files, ratio, next)
+              }
+            }}
+          />
+        </Suspense>
+      )}
 
-      <ManualCropper
-        open={manualOpen && frameTask !== null}
-        file={frameTask?.files[0] ?? null}
-        label={frameTask?.item?.no ?? ''}
-        alt={frameTask?.item?.alt || frameTask?.files[0]?.name || ''}
-        ratio={
-          // Carousel slides must keep one frame: a locked carousel keeps its
-          // ratio, a fresh one starts at the default. Standalone images are free.
-          frameTask?.mode === 'carousel'
-            ? frameTask?.locked ?? frameTask?.ratio ?? DEFAULT_CAROUSEL_RATIO
-            : null
-        }
-        busy={uploadingKey !== null}
-        onCancel={() => {
-          setManualOpen(false)
-          setFrameTask(null)
-        }}
-        onConfirm={(blob, mime) => {
-          const task = frameTask
-          setManualOpen(false)
-          setFrameTask(null)
-          if (task) void uploadCroppedBlob(blob, mime, task)
-        }}
-      />
+      {manualOpen && frameTask !== null && (
+        <Suspense fallback={null}>
+          <ManualCropper
+            open
+            file={frameTask?.files[0] ?? null}
+            label={frameTask?.item?.no ?? ''}
+            alt={frameTask?.item?.alt || frameTask?.files[0]?.name || ''}
+            ratio={
+              // Carousel slides must keep one frame: a locked carousel keeps its
+              // ratio, a fresh one starts at the default. Standalone images are free.
+              frameTask?.mode === 'carousel'
+                ? frameTask?.locked ?? frameTask?.ratio ?? DEFAULT_CAROUSEL_RATIO
+                : null
+            }
+            busy={uploadingKey !== null}
+            onCancel={() => {
+              setManualOpen(false)
+              setFrameTask(null)
+            }}
+            onConfirm={(blob, mime) => {
+              const task = frameTask
+              setManualOpen(false)
+              setFrameTask(null)
+              if (task) void uploadCroppedBlob(blob, mime, task)
+            }}
+          />
+        </Suspense>
+      )}
 
       <Dialog open={conflictOpen && activeConflict !== null} onOpenChange={setConflictOpen}>
         <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-[560px]">

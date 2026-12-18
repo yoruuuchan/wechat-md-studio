@@ -14,8 +14,7 @@
  * regardless of the browser's own language, matching the product's home market.
  */
 
-import { zh, type MsgKey, type MsgParams } from './i18n.zh'
-import { en } from './i18n.en'
+import { zh, type Msg, type MsgKey, type MsgParams } from './i18n.zh'
 
 export type { MsgKey, MsgParams }
 
@@ -35,14 +34,40 @@ function readStored(): Lang {
 }
 
 let lang: Lang = readStored()
+let enDict: Record<MsgKey, Msg> | null = null
+let enLoadPromise: Promise<void> | null = null
+let revision = 0
 
 export function currentLang(): Lang {
   return lang
 }
 
+export function i18nRevision(): number {
+  return revision
+}
+
+/** Load the lazy English dictionary on demand; safe to call repeatedly. */
+export async function ensureLanguageLoaded(target: Lang = lang): Promise<void> {
+  if (target !== 'en' || enDict) return
+  if (!enLoadPromise) {
+    enLoadPromise = import('./i18n.en')
+      .then((mod) => {
+        enDict = mod.en
+        revision += 1
+        applyLanguage()
+        for (const fn of listeners) fn()
+      })
+      .finally(() => {
+        enLoadPromise = null
+      })
+  }
+  await enLoadPromise
+}
+
 /** Swap the interface language; persisted, applied to <html lang> and notified. */
 export function setLanguage(next: Lang): void {
   lang = next
+  revision += 1
   try {
     localStorage.setItem(KEY, next)
   } catch {
@@ -50,6 +75,9 @@ export function setLanguage(next: Lang): void {
   }
   applyLanguage()
   for (const fn of listeners) fn()
+  if (next === 'en' && !enDict) {
+    void ensureLanguageLoaded('en')
+  }
 }
 
 export function subscribeLanguage(fn: () => void): () => void {
@@ -78,6 +106,7 @@ function interpolate(text: string, params?: MsgParams): string {
 
 /** Look up one message in the current language, with `{name}` interpolation. */
 export function t(key: MsgKey, params?: MsgParams): string {
-  const value = (lang === 'en' ? en : zh)[key]
+  const dict: Record<MsgKey, Msg> = lang === 'en' && enDict ? enDict : zh
+  const value = dict[key]
   return typeof value === 'function' ? value(params ?? {}) : interpolate(value, params)
 }

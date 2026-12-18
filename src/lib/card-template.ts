@@ -15,11 +15,11 @@ import {
   CardTemplateError, type CardTemplateManifest, type CardTemplateSummary, type LongTemplateManifest,
   type ReedTemplateManifest,
 } from './card-template-format'
-import {
-  archiveAssetUrls, loadPackageFonts, openCardTemplateArchive, packageFontCss,
-  sanitizeTemplateCss, sanitizeTemplateHtml, type CardTemplateArchiveFile,
-} from './card-template-security'
+import type { CardTemplateArchiveFile } from './card-template-security'
 import { t } from './i18n'
+
+let securityPromise: Promise<typeof import('./card-template-security')> | null = null
+const loadSecurity = () => (securityPromise ??= import('./card-template-security'))
 
 export interface CardTemplatePageSource {
   path: string
@@ -142,6 +142,7 @@ function checkFontMagic(files: Map<string, CardTemplateArchiveFile>, manifest: R
 
 /** Validate an uploaded archive and keep everything IndexedDB needs. */
 export async function parseCardTemplateSource(raw: ArrayBuffer, id: string): Promise<CardTemplateSourceRecord> {
+  const { openCardTemplateArchive, sanitizeTemplateCss, sanitizeTemplateHtml } = await loadSecurity()
   const archive = await openCardTemplateArchive(raw)
   const files = archive.files
   checkFontMagic(files, archive.manifest)
@@ -189,6 +190,9 @@ export async function parseCardTemplateSource(raw: ArrayBuffer, id: string): Pro
 
 /** Re-validate stored sources and make the template available to the card UI. */
 export async function activateCardTemplate(record: CardTemplateSourceRecord): Promise<LoadedTemplate> {
+  const {
+    archiveAssetUrls, loadPackageFonts, packageFontCss, sanitizeTemplateCss, sanitizeTemplateHtml,
+  } = await loadSecurity()
   const { parsed } = record
   // Packages stored before `customize` existed were parsed without it.
   const manifest = { ...parsed.manifest, customize: parsed.manifest.customize ?? { colors: [], fonts: [] } }

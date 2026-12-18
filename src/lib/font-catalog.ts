@@ -19,7 +19,7 @@ export interface CatalogFont {
 export const CHOOSABLE_FONTS: readonly CatalogFont[] = [
   { family: 'Noto Sans SC', name: { zh: '思源黑体', en: 'Noto Sans SC' }, sheet: '/fonts/noto-sans-sc-local.css', weights: [400, 700] },
   { family: 'Noto Sans SC Black', name: { zh: '思源黑体 特粗', en: 'Noto Sans SC Black' }, sheet: '/fonts/noto-sans-sc-black.css', weights: [900] },
-  { family: 'Noto Serif SC', name: { zh: '思源宋体', en: 'Noto Serif SC' }, sheet: '/fonts/fonts-local.css', weights: [400, 700] },
+  { family: 'Noto Serif SC', name: { zh: '思源宋体', en: 'Noto Serif SC' }, sheet: '/fonts/fonts-templates.css', weights: [400, 700] },
   { family: 'Zhuque Fangsong', name: { zh: '朱雀仿宋', en: 'Zhuque Fangsong' }, sheet: '/fonts/zhuque-fangsong.css', weights: [400] },
   { family: 'LXGW WenKai', name: { zh: '霞鹜文楷', en: 'LXGW WenKai' }, sheet: '/fonts/lxgw-wenkai.css', weights: [400] },
   { family: 'Smiley Sans', name: { zh: '得意黑', en: 'Smiley Sans' }, sheet: '/fonts/smiley-sans.css', weights: [400] },
@@ -39,9 +39,9 @@ export function catalogFont(family: string): CatalogFont | undefined {
 }
 
 /**
- * Stylesheets src/index.css imports: the interface fonts (Geist, Geist Mono,
- * Noto Sans SC) and Noto Serif SC 700. Everything else is linked on first use
- * so the editor's first paint does not parse a dozen 100 KB sheets.
+ * Stylesheets linked globally in index.html: the interface fonts (Geist,
+ * Geist Mono, Noto Sans SC). Everything else is linked on first use so the
+ * editor's first paint does not parse a dozen 100 KB sheets.
  */
 export const GLOBAL_FONT_SHEETS: ReadonlySet<string> = new Set([
   '/fonts/fonts-local.css',
@@ -66,8 +66,8 @@ export const SHARED_FONT_SHEETS: Readonly<Record<string, readonly string[]>> = {
 
 /**
  * Family → the on-demand sheets declaring it. One family can sit in several
- * sheets with different weights (Noto Serif SC 700 is global, 400 is in the
- * template sheet; JetBrains Mono 400 and 700 are in different sheets).
+ * sheets with different weights (JetBrains Mono 400 and 700 are in different
+ * sheets; Noto Serif SC 400 and 700 are both in /fonts/fonts-templates.css).
  */
 const ON_DEMAND_SHEETS = new Map<string, string[]>()
 function addSheet(family: string, sheet: string) {

@@ -24,17 +24,85 @@ export function spaFallbackFor(method: string, pathname: string): boolean {
   return last === "" || !last.includes(".");
 }
 
-export function serveStaticFiles(app: App) {
-  const distPath = path.resolve(import.meta.dirname, "../dist/public");
+export function staticCacheControl(pathname: string): string {
+  if (pathname.startsWith("/assets/")) {
+    return "public, max-age=31536000, immutable";
+  }
+  if (pathname.startsWith("/fonts/")) {
+    if (/\.(woff2|woff|ttf|otf)$/i.test(pathname)) {
+      return "public, max-age=31536000, immutable";
+    }
+    if (pathname.endsWith(".css")) {
+      return "public, max-age=604800";
+    }
+  }
+  if (pathname === "/motion" || pathname.startsWith("/motion/")) {
+    if (pathname === "/motion" || pathname === "/motion/" || pathname.endsWith(".html")) {
+      return "no-cache";
+    }
+    return "public, max-age=31536000, immutable";
+  }
+  if (
+    pathname.startsWith("/card-templates/") ||
+    pathname.startsWith("/diagram-examples/") ||
+    pathname === "/favicon.svg"
+  ) {
+    return "public, max-age=86400";
+  }
+  if (pathname === "/" || pathname.endsWith(".html")) {
+    return "no-cache";
+  }
+  return "public, max-age=3600";
+}
 
-  app.use("*", serveStatic({ root: "./dist/public" }));
+export function serveStaticFiles(app: App, options?: { root?: string }) {
+  const distPath = options?.root
+    ? path.resolve(options.root)
+    : path.resolve(import.meta.dirname, "../dist/public");
+  const staticRoot = options?.root ? distPath : "./dist/public";
+
+  let cachedIndexHtml: string | null = null;
+  const readIndexHtml = (): string | null => {
+    if (cachedIndexHtml !== null) return cachedIndexHtml;
+    try {
+      cachedIndexHtml = fs.readFileSync(path.resolve(distPath, "index.html"), "utf-8");
+      return cachedIndexHtml;
+    } catch {
+      return null;
+    }
+  };
+
+  app.use("*", async (c, next) => {
+    if (c.req.method !== "GET" && c.req.method !== "HEAD") {
+      return next();
+    }
+    const p = c.req.path;
+    if (
+      p.startsWith("/api/") ||
+      p === "/api" ||
+      p.startsWith("/mcp") ||
+      p.startsWith("/skill") ||
+      p === "/llms.txt"
+    ) {
+      return next();
+    }
+    await next();
+    if (c.res.status === 200 && !c.res.headers.has("Cache-Control")) {
+      c.header("Cache-Control", staticCacheControl(p));
+    }
+  });
+
+  app.use("*", serveStatic({ root: staticRoot }));
 
   app.notFound((c) => {
     if (!spaFallbackFor(c.req.method, c.req.path)) {
       return c.json({ error: "Not Found" }, 404);
     }
-    const indexPath = path.resolve(distPath, "index.html");
-    const content = fs.readFileSync(indexPath, "utf-8");
+    const content = readIndexHtml();
+    if (content === null) {
+      return c.json({ error: "Not Found" }, 404);
+    }
+    c.header("Cache-Control", "no-cache");
     return c.html(content);
   });
 }

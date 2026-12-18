@@ -20,10 +20,14 @@ describe('font sheets', () => {
     }
   })
 
-  it('imports only the global sheets from src/index.css', () => {
+  it('links only the global sheets from index.html and does not inline font sheets in src/index.css', () => {
+    const html = fs.readFileSync(path.resolve('index.html'), 'utf8')
+    const linked = [...html.matchAll(/<link\b[^>]*rel=["']stylesheet["'][^>]*href=["']([^"']+)["']/gi)].map((match) => match[1])
+    expect(new Set(linked)).toEqual(GLOBAL_FONT_SHEETS)
+
     const css = fs.readFileSync(path.resolve('src/index.css'), 'utf8')
-    const imported = [...css.matchAll(/@import url\("([^"]+)"\)/g)].map((match) => match[1])
-    expect(new Set(imported)).toEqual(GLOBAL_FONT_SHEETS)
+    const imported = [...css.matchAll(/@import url\(["']?(\/fonts\/[^"')]+)["']?\)/g)].map((match) => match[1])
+    expect(imported).toEqual([])
   })
 
   it('can load every built-in card family that no global sheet declares', () => {
@@ -46,7 +50,7 @@ describe('font sheets', () => {
   it('needs no on-demand sheet for the interface fonts', () => {
     for (const family of ['Geist', 'Geist Mono', 'Noto Sans SC']) expect(fontSheetsFor(family)).toEqual([])
     expect(CHOOSABLE_FONTS.some((font) => font.family === 'Noto Serif SC')).toBe(true)
-    // 700 is global, 400 comes from the template sheet.
+    // Both 400 and 700 come from the template sheet.
     expect(fontSheetsFor('Noto Serif SC')).toEqual(['/fonts/fonts-templates.css'])
     expect(fontSheetsFor('JetBrains Mono')).toEqual(['/fonts/fonts-templates.css', '/fonts/fonts-design.css'])
   })

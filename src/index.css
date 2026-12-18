@@ -1,6 +1,5 @@
-@import url("/fonts/fonts-local.css");
-@import url("/fonts/noto-sans-sc-local.css");
-/* fonts-templates.css and fonts-design.css are linked on first use by
+/* fonts-local.css and noto-sans-sc-local.css are linked in index.html;
+   fonts-templates.css and fonts-design.css are linked on first use by
    src/lib/font-catalog.ts (templates, cards and article themes that name
    one of their families), not on the editor's first paint. */
 

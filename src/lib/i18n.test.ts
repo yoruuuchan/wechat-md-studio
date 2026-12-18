@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { zh, type Msg, type MsgKey } from './i18n.zh'
 import { en } from './i18n.en'
-import { currentLang, setLanguage, t } from './i18n'
+import { currentLang, ensureLanguageLoaded, i18nRevision, setLanguage, subscribeLanguage, t } from './i18n'
 
 /**
  * The English table is typed against the Chinese one, so a missing key is a
@@ -63,18 +63,37 @@ describe('i18n dictionaries', () => {
     }
   })
 
-  it('switches and interpolates through t()', () => {
+  it('switches and interpolates through t()', async () => {
     const before = currentLang()
     try {
       setLanguage('zh')
       expect(t('common.cancel')).toBe('取消')
       expect(t('refs.projects', { n: 1 })).toBe('1 个项目')
       setLanguage('en')
+      await ensureLanguageLoaded('en')
       expect(t('common.cancel')).toBe('Cancel')
       expect(t('refs.projects', { n: 1 })).toBe('1 project')
       expect(t('refs.projects', { n: 3 })).toBe('3 projects')
       expect(t('editor.toast.copied', { chars: 120, imgs: 1 })).toBe('Copied 120 chars · 1 image')
     } finally {
+      setLanguage(before)
+    }
+  })
+
+  it('loads English lazily via ensureLanguageLoaded and notifies subscribers', async () => {
+    const before = currentLang()
+    let notifications = 0
+    const unsub = subscribeLanguage(() => { notifications += 1 })
+    try {
+      const revBefore = i18nRevision()
+      setLanguage('en')
+      await ensureLanguageLoaded('en')
+      expect(currentLang()).toBe('en')
+      expect(i18nRevision()).toBeGreaterThan(revBefore)
+      expect(notifications).toBeGreaterThanOrEqual(1)
+      expect(t('common.cancel')).toBe('Cancel')
+    } finally {
+      unsub()
       setLanguage(before)
     }
   })
