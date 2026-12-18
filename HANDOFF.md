@@ -79,7 +79,7 @@ harness 会在父仓库自建分支或 worktree。并行干活必须遵守：
 
 | 部件 | 位置 |
 |---|---|
-| 站点 | cc-tokyo-01 `/opt/mopai/app`，Node 直跑 `dist/boot.js`，监听 **127.0.0.1:3100** |
+| 站点 | `sg2gb` `/opt/mopai/app`，Node 直跑 `dist/boot.js`，监听 **127.0.0.1:3100**（2026-12-01 起由已退役的 `cc-tokyo-01` 迁入） |
 | 进程 | `mopai.service`（systemd，内存上限 384M，实测吃  35MB）+ `cloudflared-mopai.service` |
 | 入口 | Cloudflare Tunnel → `wechat.yoru-and-akari.dev`，tunnel id `1c05edf4-f1f1-4156-9aa2-8a1ddca0fa14`（ingress 在服务器 `/etc/cloudflared/mopai.yml`） |
 | 门禁 | **站点公开，没有 Cloudflare Access**（2026-10-08 撤掉，之前是邮箱验证只放行站长）。撤的方式：本机的 CF token 只读写不动，于是借一个已登录 dashboard 的浏览器会话，走它的同源代理 `dash.cloudflare.com/api/v4/...` 删掉了两个 Access 应用；同一会话把本站并入了 zone 上那条高威胁分数 challenge 规则。2026-12-17 为公开 AI 写作入口追加例外：`/skill`、`/skill.md`、`/llms.txt` 不受这条 managed challenge 影响，其余 `wechat` / `app` 路径保持原规则。`ACCESS_KEY` 只决定谁能用云端草稿箱；排版、上传、复制、导出都不用登录 |
@@ -87,7 +87,7 @@ harness 会在父仓库自建分支或 worktree。并行干活必须遵守：
 | 防滥用 | 应用层额度（IP 突发限流 / 每 IP 每日 / 访客 24h / 匿名总量封顶 / 字节头判类型）+ **匿名图回收**（`api/lib/anon-gc.ts`：启动 1 分钟后跑一次、之后每 24h，删掉超过 `ANON_GC_DAYS` 且没有云端稿件引用的 `ownerId=0` 图，先 Worker 确认对象已删再删账本行）+ zone 上已有的 WAF 规则。额度、日志与既定取舍见下文 [安全与匿名资源回收](#安全与匿名资源回收) |
 | 图片存储 | Worker `mopai-images` → R2 `mopai-assets`；Worker 持有 R2 binding，**服务器上不存在任何 S3 凭证** |
 | 数据 | SQLite，`/opt/mopai/app/data/mopai.db` |
-| SSH | `ssh cc-tokyo-01` |
+| SSH | `ssh sg2gb`（原 `cc-tokyo-01` 已于 2026-12-01 迁移并退役） |
 | Cloudflare token | 环境里的 `CLOUDFLARE_API_TOKEN` **是只读的**：读接口正常，写接口一律回 `HTTP 405` + 错误码 `10405 Method not allowed for this authentication scheme`（看着像方法不对，其实是 token scope 不够）。改 Access / WAF 规则要先换一个带 `Zone → Rulesets Edit` + `Account → Access → Apps and Policies Edit` 的 token。**不要硬编码、不要提交**。` /.config/codex/private.env` 里已经没有这个变量了（只剩 SILICONFLOW_API_KEY），旧脚本的 `source` 那行会静默拿到空值 |
 | Cloudflare 标识 | account `5e96dfd2bf22d385e4ffdaa794d74676`；zone `yoru-and-akari.dev` = `4f9b5c7236e63090439676eec70031e2`（**Free 计划**）；ruleset：自定义规则 `3478aaf3df1b4d8eb385f7dadc47d3c6`、速率限制 `b002f9cb15564f3a9b560efe95f138eb` |
 | Cloudflare 免费额度现状 | 自定义规则 **5/5 已用满**（telegram webhook、扫描器 UA、app 域威胁分数 challenge、路径穿越、危险方法），速率限制 **1/1 已用掉**（`feedback-rl-5pm`，`/feedback` POST 5 req/10s）。所以本项目**不能再加规则**，只能并入既有的；上传防洪放在应用层。别以为 zone 是空的——`GET /zones/{z}/rulesets` 的列表里 `rules` 是空的，必须逐个 `GET /zones/{z}/rulesets/{id}` 才看得到规则 |
@@ -154,7 +154,7 @@ bash scripts/cf-open-public.sh           # 执行
 - [cf-create-bucket.sh](scripts/cf-create-bucket.sh) / [cf-create-tunnel.sh](scripts/cf-create-tunnel.sh)：R2 与 Tunnel 资源。
 - [cf-create-access.sh](scripts/cf-create-access.sh) / [cf-open-public.sh](scripts/cf-open-public.sh)：门禁与公开访问。
 - [server-bootstrap.sh](scripts/server-bootstrap.sh)：用户、目录、systemd 与 cloudflared 配置。
-- [server-install-release.sh](scripts/server-install-release.sh)：安装构建并重启；[stage-to-tokyo.sh](scripts/stage-to-tokyo.sh) 保持脚本 LF 字节传输。
+- [server-install-release.sh](scripts/server-install-release.sh)：安装构建并重启；[stage-to-server.sh](scripts/stage-to-server.sh) 保持脚本 LF 字节传输（默认主机 `sg2gb`，可用 `DEPLOY_HOST` 覆盖）。
 - [server-verify-all.sh](scripts/server-verify-all.sh)：服务器验收入口；分项与应急清理见下文。
 
 ### 部署流程（**服务器上不要跑 npm ci**，2GB 内存会 OOM）
@@ -166,13 +166,14 @@ OUT=$(mktemp -d)
 npm run build:release
 tar -czf "$OUT/mopai-$TAG.tar.gz" dist
 
-# 传上去：先传脚本本身（仓库版），再传包
-scp scripts/server-install-release.sh cc-tokyo-01:/tmp/install-$TAG.sh
-scp "$OUT/mopai-$TAG.tar.gz" cc-tokyo-01:/tmp/mopai-$TAG.tar.gz
+# 传上去：先传脚本本身（仓库版），再传包（上传路径带随机后缀，避免同提交并发部署互踩）
+NONCE=$(head -c 4 /dev/urandom | od -An -tx1 | tr -d ' \n')
+scp scripts/server-install-release.sh sg2gb:/tmp/install-$TAG-$NONCE.sh
+scp "$OUT/mopai-$TAG.tar.gz" sg2gb:/tmp/mopai-$TAG-$NONCE.tar.gz
 
 # 服务器：先对哈希，再抢部署锁装（tarball 路径当参数传给脚本）
-ssh cc-tokyo-01 "sha256sum /tmp/mopai-$TAG.tar.gz"   # 必须等于本机 sha256sum 的输出
-ssh cc-tokyo-01 "flock /tmp/mopai-deploy.lock bash /tmp/install-$TAG.sh /tmp/mopai-$TAG.tar.gz"
+ssh sg2gb "sha256sum /tmp/mopai-$TAG-$NONCE.tar.gz"   # 必须等于本机 sha256sum 的输出
+ssh sg2gb "flock /tmp/mopai-deploy.lock bash /tmp/install-$TAG-$NONCE.sh /tmp/mopai-$TAG-$NONCE.tar.gz"
 ```
 
 正式发布必须用 `npm run build:release`：它先要求找得到搭建台的构建结果（`REED_MOTION_SITE` 或主 checkout 旁的 `wechat-motion-lab/out/site`），缺失或页面无效时在 Vite 前非零退出，不会先删上一份 `public/motion/`；构建结束还会核对 `dist/public/motion/index.html` 并打印文件数。只做开发构建、可以没有 `/motion/` 时仍用 `npm run build`（顶栏动效退回占位），但它不能当作正式发布。
@@ -295,10 +296,10 @@ git push origin master                                # 普通推送，不是 fo
 
 **不要用 PowerShell 管道推脚本**——它会把末尾换行变成 CRLF，bash 会在最后一行报 `$'\r': command not found`。
 
-用 `scripts/stage-to-tokyo.sh`，且**必须在 WSL 里跑**：
+用 `scripts/stage-to-server.sh`（默认推到 `sg2gb`，可用 `DEPLOY_HOST` 指定），且**必须在 WSL 里跑**：
 
 ```powershell
-wsl -e bash -lc "bash '<umbrella repo root>/app/scripts/stage-to-tokyo.sh' '<脚本的 /mnt/e/... 路径>' /tmp/xxx.sh"
+wsl -e bash -lc "bash '<repo root>/scripts/stage-to-server.sh' '<脚本的 /mnt/e/... 路径>' /tmp/xxx.sh"
 ```
 
 ### 服务器上的验收脚本
@@ -314,7 +315,7 @@ wsl -e bash -lc "bash '<umbrella repo root>/app/scripts/stage-to-tokyo.sh' '<脚
   想立刻收回空间、或想用比 `ANON_GC_DAYS` 更小的阈值扫一次时才用
 
 改了 API 或数据结构后，**验收脚本自己也可能要改**（它们不在部署包里，装 dist 不会更新），改完重跑必须 exit 0。
-改法与推脚本一样走 LF 字节：在仓库 `app/scripts/` 改 → `cat <脚本> | ssh cc-tokyo-01 'cat > /tmp/x.sh'`（或 WSL 里的 `stage-to-tokyo.sh`）→ `sudo install -m 755 -o root -g root /tmp/x.sh /opt/mopai/scripts/`。
+改法与推脚本一样走 LF 字节：在仓库 `scripts/` 改 → `cat <脚本> | ssh sg2gb 'cat > /tmp/x.sh'`（或 WSL 里的 `stage-to-server.sh`）→ `sudo install -m 755 -o root -g root /tmp/x.sh /opt/mopai/scripts/`。
 2026-10-09 撞过这条：稿件 API 改成元数据列表后，`round2` 还按数组解析 `docs.list`，verify-all 直接失败。
 
 ---
@@ -1072,6 +1073,14 @@ wsl -e bash -lc "bash '<umbrella repo root>/app/scripts/stage-to-tokyo.sh' '<脚
 > **2026-11-13 04:38:34 UTC** 重启。核对：线上 `dist/boot.js` sha256 = 本地 `8b6c5717…`；入口 `index-DAhpae6w.js` / `index-IQv0KQSl.css`，
 > 线上实传 gzip 649,064 B / 150,664 B；`/fonts/fonts-design.css`、`/fonts/fonts-templates.css` 及其字体文件 200；无 `dist.prev` /
 > `dist.new` / `dist.failed` 残留；`verify-all.sh` 通过；`card_templates` 14 行、`motion_drafts` 0 行。公网只读冒烟 28/28。
+>
+> 2026-11-14 ~ 2026-12-17 变更与现状补录（2026-12-18 按 git 历史与公网探活补齐）：
+> - **2026-11-14（`803a4f4`，六泳道 16 项审计修复合入）**：正文可读门禁（A03 `454dff7`，cloud-only 未加载正文前禁止编辑/复制/导出）、整包导入云端同步（A02 `6129fa3`）、登录合并后已删除/回收站稿件保持未归档与保存清理（B01 `80ffddb` / B02 `62ce0b6`）、素材批量清理点击时复核本地草稿引用（A01 `fd9c185`）、长图不污染共享 AST 与落款图片保留及导出取消释放（A04 `51d6c3c` / A05 `3fcb62b` / B04 `dab429b`）、卡片与长图导出等待公式/图表就绪与共享精确字号补丁（A06 `c19102b` / B03 `45083ff`）、公用模板并行拉取与失败重试（A10 `6e11a82`）、主题快切按需渲染缩略图（A08 `26a1def`）、手机素材跳转后切回编辑面板（A09 `36b2ff6`）、编辑器等宽字体栈接上 Noto Sans SC 不再回落新宋体（B05 `12cde77`）、正式构建 `build:release` 强制校验 `/motion/`（A07 `40af021`）及验证断言修复（B06 `581bba9`）。
+> - **2026-11-16 ~ 2026-11-17（`9f1ceec..04cdcfc`）**：单图/轮播/画廊新增 `3:2` 与 `2:3` 比例、轮播比例选择器默认对齐当前块比例、轮播裁切长边提至 `2048px`、图文说明保持单一可复制块并对齐公众号 24px 段落间距；部署脚本 `scripts/server-install-release.sh` 改为 `sudo test -d` + `mv -T` 换名防嵌套（`ad6ec2e`），并补齐同提交并发部署隔离上传路径规矩（`04cdcfc`）。
+> - **2026-11-19（`9537124..b0aa0d4`）**：IPv6 按 `/64` 计数并封顶单 IP 每日匿名上传体积（`9537124`）、新增全站每日匿名字节上限 `ANON_DAILY_TOTAL_BYTES` 并将 `ANON_GC_DAYS` 默认从 14 天缩至 7 天（`07959e5`）、客户端路由不再强制要求 `Accept: text/html`（`b0aa0d4`）。
+> - **2026-12-01（生产主机迁移）**：线上服务从 `cc-tokyo-01` 迁至 `sg2gb`，原东京实例退役删除；仓库内部署命令与脚手架脚本于 2026-12-18 统一改指 `sg2gb`（历史记录保留原主机名供追溯）。
+> - **2026-12-17（`2572020`、`fef01db`）**：新增公开 AI 写作 Skill 兜底路由 `/skill` 与 `/llms.txt`，并在 Cloudflare 边缘规则中为 `/skill`、`/skill.md`、`/llms.txt` 放行 managed challenge。
+> - **2026-12-18 核验**：本地主仓库同步至 `fef01db`，`check`、`lint`（0 error）、`verify:sources`、`verify:themes`、`test`（90 文件 3212 项）全过；公网实测 `https://wechat.yoru-and-akari.dev` 的 `/`、`/terms`（`Accept: */*`）、`/skill`、`/skill.md`、`/llms.txt`、`/motion/` 全部返回 200。
 
 ---
 

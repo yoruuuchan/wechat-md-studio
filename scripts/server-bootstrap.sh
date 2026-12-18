@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Bootstrap the Reed host on cc-tokyo-01. Idempotent — safe to re-run.
+# Bootstrap the Reed host (sg2gb). Idempotent — safe to re-run.
 #
 #   app user        : mopai (no login shell)
 #   app dir         : /opt/mopai/app   (dist/ + .env + data/)

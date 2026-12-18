@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Acceptance test for Reed on cc-tokyo-01.
+# Acceptance test for Reed on sg2gb (the active production host).
 # Runs ON the server against 127.0.0.1:3100, so it exercises the full app + R2
 # chain without a browser and without going through Cloudflare.
 set -uo pipefail
