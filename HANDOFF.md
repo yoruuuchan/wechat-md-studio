@@ -1086,6 +1086,13 @@ wsl -e bash -lc "bash '<repo root>/scripts/stage-to-server.sh' '<脚本的 /mnt/
 > 验证：`check`、`lint`（0 error，原有 2 条 warning）、`verify:sources`、`verify:themes`、`test`（90 文件 3217 项）、`build:release`（`[verify-motion-dist] 328 files, 20.4 MiB`，`jsxDEV=0`）全过。入口 `index-DMC-WMDz.js` / `index-ZMwqbVFU.css`，`dist/boot.js` sha256 `6b49bcaf…`。
 > 部署：基于服务器现役 `dist` 上传 3.44 MiB 增量包并在临时目录组装，逐文件核对 3508/3508 与本地完全一致后打包；装前备份 `dist-20261218T024042Z-49afe52a` 与 `mopai-20261218T024042Z-49afe52a.db`（`integrity_check=ok`），`flock` 安装于 **2026-12-18 02:40:45 UTC** 重启。
 > 核对：本地 = 线上 `dist/boot.js` sha256（`6b49bcaf…`）；本地 = 线上 = 公网入口资产（`index-DMC-WMDz.js` / `index-ZMwqbVFU.css`）；`blue-tech-recap.reedcard` 公网与本地 sha256 一致（`e08a1687…`）；无 `dist.new` / `dist.prev` / `dist.failed` 残留；`card_templates` 14 行、`motion_drafts` 0 行；`sudo bash /opt/mopai/scripts/verify-all.sh` exit 0（ALL DEPLOYED CHECKS PASSED）；公网实测 `/`、`/terms`、`/skill`（含返回链接）、`/skill.md`、`/llms.txt`、`/motion/` 全 200，临时目录已清。
+>
+> 2026-12-18 部署记录（深度首屏加载性能优化）：`21e6770`（17 个文件）推送 `origin/master` 后部署至 `sg2gb`。改动：
+> - 静态缓存头（`api/lib/vite.ts`）：`/assets/*`、`/fonts/*.woff2`、`/motion/*` 静态资产设 `public, max-age=31536000, immutable`；`/fonts/*.css` 设 `max-age=604800`；`/` 与 `*.html` 设 `no-cache` 并内存缓存 SPA `index.html`。
+> - 字体 CSS 解耦：`Noto Serif SC` 700（101 个切片）从 `fonts-local.css` 迁入按需表 `fonts-templates.css`；`fonts-local.css` 与 `noto-sans-sc-local.css` 改为 `index.html` `<link>` 独立并行加载与长缓存，入口业务 CSS 从 503 KB（152 KB gzip）降至 **113 KB（20.8 KB gzip）**。
+> - 首屏 JS 深瘦身与拆包：生产构建关闭 `inspectAttr()`（去 1065 处 `code-path`）；`EditorPane` 改用 `@lezer/markdown` 直接配置 GFM 甩掉 `@codemirror/lang-html` / `@lezer/javascript` / `@lezer/css`；`dompurify`（`card-template-security`）、`/themes` 页面、`ManualCropper`、`OnboardingTour`、AI/MCP/Preflight/RatioPicker 弹窗、`import-export` 与 `i18n.en.ts` 全部改为按需懒加载；稳定依赖与 `themes-catalog` 按 `manualChunks` 拆为并行长缓存 chunk，首屏总 JS 从 2091 KB（659 KB gzip）降至 **1714 KB（529 KB gzip，-20%）**，业务主块仅 224 KB gzip。
+> 验证：`check`、`lint`（0 error，原有 2 条 warning）、`verify:sources`、`verify:themes`、`test`（90 文件 3227 项）、`build:release`（328 个动效文件，`jsxDEV=0`，`code-path=0`）全过。`dist/boot.js` sha256 `73862478…`。
+> 部署：3.35 MiB 增量包上传组装并逐文件核对 3111/3111 与本地逐字节一致；装前备份 `dist-20261218T074556Z-6b49bcaf` 与 `mopai-20261218T074556Z-6b49bcaf.db`（`integrity_check=ok`），`flock` 安装于 **2026-12-18 07:46:03 UTC** 重启；`verify-all.sh` exit 0（ALL DEPLOYED CHECKS PASSED）；公网确认新缓存头与入口资产全部生效。
 
 ---
 
