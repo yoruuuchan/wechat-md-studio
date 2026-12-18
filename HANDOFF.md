@@ -1081,6 +1081,11 @@ wsl -e bash -lc "bash '<repo root>/scripts/stage-to-server.sh' '<脚本的 /mnt/
 > - **2026-12-01（生产主机迁移）**：线上服务从 `cc-tokyo-01` 迁至 `sg2gb`，原东京实例退役删除；仓库内部署命令与脚手架脚本于 2026-12-18 统一改指 `sg2gb`（历史记录保留原主机名供追溯）。
 > - **2026-12-17（`2572020`、`fef01db`）**：新增公开 AI 写作 Skill 兜底路由 `/skill` 与 `/llms.txt`，并在 Cloudflare 边缘规则中为 `/skill`、`/skill.md`、`/llms.txt` 放行 managed challenge。
 > - **2026-12-18 核验**：本地主仓库同步至 `fef01db`，`check`、`lint`（0 error）、`verify:sources`、`verify:themes`、`test`（90 文件 3212 项）全过；公网实测 `https://wechat.yoru-and-akari.dev` 的 `/`、`/terms`（`Accept: */*`）、`/skill`、`/skill.md`、`/llms.txt`、`/motion/` 全部返回 200。
+>
+> 2026-12-18 部署记录（长图首屏修整、手机端动效防炸版与门面细节修复）：`d3d236b`（16 个文件）推送 `origin/master` 后部署至 `sg2gb`。改动：长图空图改为 16:9 风格化占位、`blue-tech-recap` 覆盖导言区对比度与英文小标样式并补无 H1 顶部留白、`@signature` 保留职务标签；手机端（`<640px`）点「动效」改为电脑端提示卡不挂载桌面 iframe；示例稿回收文案对齐 7 天；`/feedback` 留言框恢复多行高度；右栏 4 Tab / 预览底栏 / 2 列模板名防截断与乱折行；`/skill` 顶部补返回编辑器链接。
+> 验证：`check`、`lint`（0 error，原有 2 条 warning）、`verify:sources`、`verify:themes`、`test`（90 文件 3217 项）、`build:release`（`[verify-motion-dist] 328 files, 20.4 MiB`，`jsxDEV=0`）全过。入口 `index-DMC-WMDz.js` / `index-ZMwqbVFU.css`，`dist/boot.js` sha256 `6b49bcaf…`。
+> 部署：基于服务器现役 `dist` 上传 3.44 MiB 增量包并在临时目录组装，逐文件核对 3508/3508 与本地完全一致后打包；装前备份 `dist-20261218T024042Z-49afe52a` 与 `mopai-20261218T024042Z-49afe52a.db`（`integrity_check=ok`），`flock` 安装于 **2026-12-18 02:40:45 UTC** 重启。
+> 核对：本地 = 线上 `dist/boot.js` sha256（`6b49bcaf…`）；本地 = 线上 = 公网入口资产（`index-DMC-WMDz.js` / `index-ZMwqbVFU.css`）；`blue-tech-recap.reedcard` 公网与本地 sha256 一致（`e08a1687…`）；无 `dist.new` / `dist.prev` / `dist.failed` 残留；`card_templates` 14 行、`motion_drafts` 0 行；`sudo bash /opt/mopai/scripts/verify-all.sh` exit 0（ALL DEPLOYED CHECKS PASSED）；公网实测 `/`、`/terms`、`/skill`（含返回链接）、`/skill.md`、`/llms.txt`、`/motion/` 全 200，临时目录已清。
 
 ---
 
