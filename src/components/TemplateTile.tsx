@@ -41,11 +41,11 @@ export default function TemplateTile({
         {...buttonData}
         aria-pressed={selected}
         disabled={disabled}
-        title={title ?? name}
-        className={`ya-tool xhs-option !w-full !justify-start !rounded-none truncate text-left after:absolute after:inset-0 after:content-[''] ${selected ? 'ya-selected' : ''}`}
+        title={title && title !== name ? `${name} · ${title}` : name}
+        className={`ya-tool xhs-option !w-full !justify-start !rounded-none text-left after:absolute after:inset-0 after:content-[''] ${selected ? 'ya-selected' : ''}`}
         onClick={onClick}
       >
-        {name}
+        <span className="min-w-0 flex-1 truncate">{name}</span>
       </button>
       {extra ? <div className="relative z-10 flex justify-end px-1 pb-1">{extra}</div> : null}
     </div>

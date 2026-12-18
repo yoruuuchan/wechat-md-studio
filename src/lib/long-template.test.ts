@@ -1,5 +1,7 @@
 // @vitest-environment jsdom
 import { describe, expect, it } from 'vitest'
+import fs from 'node:fs'
+import path from 'node:path'
 import JSZip from 'jszip'
 import {
   CardTemplateError, parseCardTemplateManifest, type LongTemplateManifest,
@@ -187,5 +189,24 @@ describe('long footer photos', () => {
     // prepareLongImages handle the closing block exactly like the body.
     expect(root.querySelectorAll('[data-slot="content"] .reed-long-photo')).toHaveLength(3)
     deactivateCardTemplate(record.template)
+  })
+})
+
+describe('blue-tech-recap public long template', () => {
+  it('passes CSS security scoping and covers preamble, kickers, placeholders, and signatures', async () => {
+    const dir = path.resolve('card-templates/public/blue-tech-recap')
+    const css = fs.readFileSync(path.join(dir, 'styles/template.css'), 'utf8')
+    const scoped = sanitizeTemplateCss(css, {
+      template: 'custom.public-blue-tech-recap',
+      cssPath: 'styles/template.css',
+      files: new Map(),
+      kind: 'long',
+    })
+    expect(scoped).toContain('.reed-long-preamble mark')
+    expect(scoped).toContain('.reed-long-preamble blockquote')
+    expect(scoped).toContain('.reed-long-root .reed-long-section-kicker')
+    expect(scoped).toContain('.reed-long-root .reed-long-photo-placeholder')
+    expect(scoped).toContain('.reed-long-root .reed-long-signature')
+    expect(scoped).toContain(':scope.reed-long-root[data-has-header="false"]')
   })
 })

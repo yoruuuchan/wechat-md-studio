@@ -85,6 +85,8 @@ describe('writing Skill', () => {
     expect(html.status).toBe(200)
     expect(html.headers.get('content-type')).toContain('text/html')
     const htmlText = await html.text()
+    expect(htmlText).toContain('<nav><a href="/">← 返回芦苇编辑器 / Back to Reed</a></nav>')
+    expect(htmlText).toContain('<main><pre>')
     expect(htmlText).toContain('芦苇 · 公众号写作与协作 Skill')
     expect(htmlText).toContain('&lt;https://wechat.yoru-and-akari.dev/skill.md&gt;')
     expect(htmlText).not.toContain('<https://wechat.yoru-and-akari.dev/skill.md>')

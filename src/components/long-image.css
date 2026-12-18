@@ -35,38 +35,35 @@
 .reed-long-root *::after {
   box-sizing: border-box;
 }
-.reed-long-root p {
+.reed-long-root :where(p) {
   margin-top: 0.8em;
   margin-bottom: 0.8em;
 }
-.reed-long-root h1,
-.reed-long-root h2,
-.reed-long-root h3 {
+.reed-long-root :where(h1, h2, h3) {
   margin-top: 1em;
   margin-bottom: 0.5em;
   line-height: 1.35;
 }
-.reed-long-root h3 {
+.reed-long-root :where(h3) {
   font-size: 1.25em;
 }
-.reed-long-root ul,
-.reed-long-root ol {
+.reed-long-root :where(ul, ol) {
   margin-top: 0.8em;
   margin-bottom: 0.8em;
   padding-left: 1.7em;
 }
 /* The site reset removes list markers; an article needs them back. */
-.reed-long-root ul {
+.reed-long-root :where(ul) {
   list-style: disc;
 }
-.reed-long-root ol {
+.reed-long-root :where(ol) {
   list-style: decimal;
 }
-.reed-long-root li {
+.reed-long-root :where(li) {
   margin-top: 0.35em;
   margin-bottom: 0.35em;
 }
-.reed-long-root blockquote {
+.reed-long-root :where(blockquote) {
   margin-top: 1em;
   margin-bottom: 1em;
   padding-top: 0.2em;
@@ -74,11 +71,11 @@
   padding-left: 1em;
   border-left: 3px solid currentColor;
 }
-.reed-long-root blockquote p {
+.reed-long-root :where(blockquote p) {
   margin-top: 0.3em;
   margin-bottom: 0.3em;
 }
-.reed-long-root pre {
+.reed-long-root :where(pre) {
   margin-top: 1em;
   margin-bottom: 1em;
   padding-top: 0.8em;
@@ -90,26 +87,25 @@
   line-height: 1.6;
   white-space: pre-wrap;
 }
-.reed-long-root code {
+.reed-long-root :where(code) {
   font-family: var(--font-mono);
   font-size: 0.92em;
 }
-.reed-long-root table {
+.reed-long-root :where(table) {
   width: 100%;
   border-collapse: collapse;
   margin-top: 1em;
   margin-bottom: 1em;
   font-size: 0.95em;
 }
-.reed-long-root th,
-.reed-long-root td {
+.reed-long-root :where(th, td) {
   padding-top: 0.4em;
   padding-right: 0.5em;
   padding-bottom: 0.4em;
   padding-left: 0.5em;
   border: 1px solid currentColor;
 }
-.reed-long-root img {
+.reed-long-root :where(img) {
   max-width: 100%;
 }
 .reed-long-root img[data-long-missing] {
@@ -142,6 +138,39 @@
   height: 100%;
   object-fit: contain;
 }
+:where(.reed-long-photo[data-placeholder]) {
+  background: transparent;
+}
+:where(.reed-long-photo-placeholder) {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  width: 100%;
+  height: 100%;
+  min-height: 112px;
+  padding: 14px 16px;
+  border: 1px dashed color-mix(in srgb, currentColor 28%, transparent);
+  border-radius: 4px;
+  background: color-mix(in srgb, currentColor 5%, transparent);
+  color: currentColor;
+  text-align: center;
+}
+:where(.reed-long-photo-placeholder-label) {
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 1px;
+  line-height: 1.4;
+  opacity: 0.85;
+}
+:where(.reed-long-photo-placeholder-alt) {
+  font-size: 11px;
+  line-height: 1.5;
+  opacity: 0.68;
+  max-width: 100%;
+  overflow-wrap: anywhere;
+}
 .reed-long-divider {
   border-top: 1px solid currentColor;
   opacity: 0.3;
@@ -149,10 +178,15 @@
 .reed-long-center {
   text-align: center;
 }
-.reed-long-section-label {
+:where(.reed-long-signature) {
+  text-align: center;
+  font-size: 0.92em;
+  opacity: 0.82;
+}
+:where(.reed-long-section-label) {
   font: inherit;
 }
-.reed-long-section-kicker {
+:where(.reed-long-section-kicker) {
   font: inherit;
 }
 .reed-long-preview {

@@ -1,6 +1,8 @@
 // @vitest-environment jsdom
 import { afterEach, describe, expect, it } from 'vitest'
-import { layoutLongPhotoGroups, leadItems, paragraphKind } from './long-image-render'
+import { layoutLongPhotoGroups, leadItems, paragraphKind, renderLongArticle } from './long-image-render'
+import { parseMarkdown } from './parse'
+import type { LoadedLongTemplate } from './card-template'
 
 const metrics = { padX: 24, contentWidth: 492, photoGap: 6, photoInset: 0 }
 
@@ -72,5 +74,104 @@ describe('lists of figures and named steps', () => {
   it('leaves a list alone when any item does not', () => {
     expect(leadItems(list([[{ text: '10倍', bold: true }, { text: ' 推理速度' }], [{ text: '普通一项' }]]))).toBe(false)
     expect(leadItems(list([]))).toBe(false)
+  })
+})
+
+describe('empty image placeholders, signature roles, and header flag', () => {
+  const loaded: LoadedLongTemplate = {
+    kind: 'long',
+    template: 'custom.test',
+    renderId: 'test',
+    manifest: {
+      format: 'reed-card-template',
+      formatVersion: 1,
+      kind: 'long',
+      id: 'test',
+      renderId: 'test',
+      name: 'Test',
+      version: '1.0.0',
+      author: 'Reed',
+      description: '',
+      variants: [{ id: 'blue', name: 'Blue', dark: true, tokens: {} }],
+      metrics,
+      fonts: [],
+      pages: { header: 'pages/header.html', footer: 'pages/footer.html' },
+      styles: ['styles/template.css'],
+      customize: { colors: [], fonts: [] },
+    },
+    summary: {
+      kind: 'long', id: 'test', template: 'custom.test', name: 'Test', version: '1.0.0',
+      author: 'Reed', variants: [{ id: 'blue', name: 'Blue' }], ratios: [],
+    },
+    files: new Map(),
+    packageFontCss: '',
+    style: null,
+    fonts: [],
+    pages: {
+      header: '<header class="head" data-when-cover="false"><h1 data-slot="title"></h1></header>',
+      footer: '<footer class="foot"><div data-slot="content"></div></footer>',
+    },
+  }
+
+  const baseOptions = (source: string, lang: 'zh' | 'en' = 'zh') => ({
+    source,
+    lang,
+    template: loaded.template,
+    renderTemplate: loaded.renderId,
+    templateSource: loaded.template,
+    variant: 'blue',
+    dark: true,
+    metrics,
+    sig: { layout: 'Yoru', proof: 'Yoru', review: 'Yoru' },
+    resolveImage: (src: string) => src,
+    resolveMath: () => null,
+    resolveDiagram: () => null,
+  })
+
+  it('renders empty-src photos as localized placeholders without broken <img> tags', () => {
+    const md = ['## IMAGES | 图片', '', '![图片占位：说明文字]()', '', '![]()'].join('\n')
+    const { root: zhRoot } = renderLongArticle(parseMarkdown(md), baseOptions(md, 'zh'), loaded)
+    expect(zhRoot.querySelectorAll('img')).toHaveLength(0)
+    const placeholders = [...zhRoot.querySelectorAll<HTMLElement>('.reed-long-photo[data-placeholder]')]
+    expect(placeholders).toHaveLength(2)
+    expect(placeholders[0].querySelector('.reed-long-photo-placeholder-label')?.textContent).toBe('待插入图片')
+    expect(placeholders[0].querySelector('.reed-long-photo-placeholder-alt')?.textContent).toBe('图片占位：说明文字')
+    expect(placeholders[1].querySelector('.reed-long-photo-placeholder-alt')).toBeNull()
+
+    layoutLongPhotoGroups(zhRoot, metrics)
+    const width = Number.parseFloat(placeholders[0].style.width)
+    const height = Number.parseFloat(placeholders[0].style.height)
+    // Consecutive image-only blocks group into a 2-photo row: (492 - 6) / 2 = 243.
+    expect(width).toBeCloseTo(243, 0)
+    expect(height).toBeCloseTo(243 / (16 / 9), 0)
+
+    const { root: enRoot } = renderLongArticle(parseMarkdown(md), baseOptions(md, 'en'), loaded)
+    expect(enRoot.querySelector('.reed-long-photo-placeholder-label')?.textContent).toBe('Image placeholder')
+  })
+
+  it('formats @signature with localized role labels and skips empty roles', () => {
+    const md = ['## Section', '', 'Body', '', '---', '', '@signature'].join('\n')
+    const { root: zhRoot } = renderLongArticle(parseMarkdown(md), baseOptions(md, 'zh'), loaded)
+    expect(zhRoot.querySelector('.reed-long-signature')?.textContent).toBe('排版 Yoru · 校对 Yoru · 审核 Yoru')
+
+    const { root: enRoot } = renderLongArticle(parseMarkdown(md), baseOptions(md, 'en'), loaded)
+    expect(enRoot.querySelector('.reed-long-signature')?.textContent).toBe('Layout Yoru · Proofread Yoru · Review Yoru')
+
+    const { root: partialRoot } = renderLongArticle(parseMarkdown(md), {
+      ...baseOptions(md, 'zh'),
+      sig: { layout: 'Yoru', proof: '', review: 'Akari' },
+    }, loaded)
+    expect(partialRoot.querySelector('.reed-long-signature')?.textContent).toBe('排版 Yoru · 审核 Akari')
+  })
+
+  it('records data-has-header on the root so headerless docs can frame the top', () => {
+    const noHeader = ['导语 ==重点==', '', '## 一节', '', '正文'].join('\n')
+    const { root: plainRoot } = renderLongArticle(parseMarkdown(noHeader), baseOptions(noHeader), loaded)
+    expect(plainRoot.dataset.hasHeader).toBe('false')
+    expect(plainRoot.querySelector('.reed-long-preamble mark')?.textContent).toBe('重点')
+
+    const withHeader = ['# 标题', '', '## 一节', '', '正文'].join('\n')
+    const { root: headedRoot } = renderLongArticle(parseMarkdown(withHeader), baseOptions(withHeader), loaded)
+    expect(headedRoot.dataset.hasHeader).toBe('true')
   })
 })

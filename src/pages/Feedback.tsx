@@ -115,7 +115,7 @@ export default function Feedback() {
                 value={message}
                 onChange={(e) => setMessage(e.target.value)}
                 placeholder={t('feedback.messagePlaceholder')}
-                className="ya-input w-full !py-3 !text-[12px]"
+                className="ya-input !h-auto min-h-[150px] w-full resize-y !py-3 !text-[12px] leading-relaxed"
                 aria-describedby="feedback-message-help"
               />
             </label>

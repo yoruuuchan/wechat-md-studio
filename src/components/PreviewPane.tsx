@@ -155,6 +155,10 @@ const PreviewPane = forwardRef<PreviewScrollHandle, Props>(function PreviewPane(
     },
   }))
 
+  const statusText = stats.warnings.length
+    ? t('preview.warnings', { n: stats.warnings.length, first: stats.warnings[0] })
+    : t('preview.clean')
+
   return (
     <div data-onboarding="preview" className="flex h-full flex-col">
       <div className="flex min-h-11 shrink-0 flex-wrap items-center justify-between gap-2 border-b border-line-1 px-4 py-1">
@@ -202,13 +206,14 @@ const PreviewPane = forwardRef<PreviewScrollHandle, Props>(function PreviewPane(
         </div>
       </div>
 
-      <div className="flex h-8 shrink-0 items-center justify-between border-t border-line-1 px-4 text-[11px] text-ink-3">
-        <span className={stats.warnings.length ? 'text-warning-700' : ''}>
-          {stats.warnings.length
-            ? t('preview.warnings', { n: stats.warnings.length, first: stats.warnings[0] })
-            : t('preview.clean')}
+      <div className="flex h-8 shrink-0 items-center justify-between gap-3 border-t border-line-1 px-4 text-[11px] text-ink-3">
+        <span
+          title={statusText}
+          className={`min-w-0 truncate ${stats.warnings.length ? 'text-warning-700' : ''}`}
+        >
+          {statusText}
         </span>
-        <span className="tabular-nums" style={{ fontFamily: 'var(--font-mono)' }}>
+        <span className="shrink-0 whitespace-nowrap tabular-nums" style={{ fontFamily: 'var(--font-mono)' }}>
           {t('preview.chars', { n: stats.chars })} · {t('preview.images', { n: stats.images })}
           {stats.carousels ? ` · ${t('preview.carousels', { n: stats.carousels })}` : ''}
           {stats.galleries ? ` · ${t('preview.galleries', { n: stats.galleries })}` : ''}

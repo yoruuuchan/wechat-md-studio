@@ -2235,18 +2235,46 @@ export default function EditorPage() {
           style={motionOpen ? undefined : { display: 'none' }}
           className="relative min-h-0 flex-1"
         >
-          {!motionReady && (
-            <p className="pointer-events-none absolute inset-0 z-10 flex items-center justify-center text-[13px] text-ink-3" role="status">
-              {t('motion.loading')}
-            </p>
+          {phone ? (
+            <div
+              data-motion-mobile-notice
+              className="flex h-full items-center justify-center overflow-y-auto px-4 py-8"
+            >
+              <div className="ya-well w-full max-w-sm space-y-3 p-5 text-center">
+                <h2 className="text-[15px] font-semibold" style={{ color: 'var(--ink-1)' }}>
+                  {t('motion.desktopOnlyTitle')}
+                </h2>
+                <p className="text-[13px] leading-relaxed" style={{ color: 'var(--ink-2)' }}>
+                  {t('motion.desktopOnlyDesc')}
+                </p>
+                <div className="pt-1">
+                  <button
+                    type="button"
+                    data-motion-back-to-editor
+                    onClick={() => setMotionOpen(false)}
+                    className="ya-btn ya-btn-secondary"
+                  >
+                    {t('motion.backToEditor')}
+                  </button>
+                </div>
+              </div>
+            </div>
+          ) : (
+            <>
+              {!motionReady && (
+                <p className="pointer-events-none absolute inset-0 z-10 flex items-center justify-center text-[13px] text-ink-3" role="status">
+                  {t('motion.loading')}
+                </p>
+              )}
+              <iframe
+                data-motion-frame
+                src={MOTION_EMBED_URL}
+                title={t('motion.frameTitle')}
+                onLoad={() => setMotionReady(true)}
+                className={`h-full w-full border-0 ${motionReady ? '' : 'invisible'}`}
+              />
+            </>
           )}
-          <iframe
-            data-motion-frame
-            src={MOTION_EMBED_URL}
-            title={t('motion.frameTitle')}
-            onLoad={() => setMotionReady(true)}
-            className={`h-full w-full border-0 ${motionReady ? '' : 'invisible'}`}
-          />
         </div>
       )}
       <AiWritingDialog open={aiWritingOpen} onOpenChange={setAiWritingOpen} />

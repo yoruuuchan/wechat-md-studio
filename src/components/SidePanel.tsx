@@ -191,13 +191,13 @@ export default function SidePanel(p: Props) {
         <div className="border-b border-line-2 px-3 pt-3">
           <TabsList className="h-8 w-full rounded-xl bg-surface-sunken" style={{ boxShadow: 'var(--shadow-inset)' }}>
             {p.mode === 'wechat' ? (
-              <TabsTrigger data-side-tab="theme" value="theme" className="min-w-0 flex-1 overflow-hidden rounded-lg px-1.5 text-[12px]"><span className="truncate">{t('panel.tab.theme')}</span></TabsTrigger>
+              <TabsTrigger data-side-tab="theme" value="theme" title={t('panel.tab.theme')} className="min-w-0 flex-auto overflow-hidden whitespace-nowrap rounded-lg px-1 text-[12px]"><span className="truncate">{t('panel.tab.theme')}</span></TabsTrigger>
             ) : (
-              <TabsTrigger data-side-tab="card" value="card" className="min-w-0 flex-1 overflow-hidden rounded-lg px-1.5 text-[12px]"><span className="truncate">{t('panel.tab.cards')}</span></TabsTrigger>
+              <TabsTrigger data-side-tab="card" value="card" title={t('panel.tab.cards')} className="min-w-0 flex-auto overflow-hidden whitespace-nowrap rounded-lg px-1 text-[12px]"><span className="truncate">{t('panel.tab.cards')}</span></TabsTrigger>
             )}
-            <TabsTrigger data-side-tab="materials" value="materials" className="min-w-0 flex-1 overflow-hidden rounded-lg px-1.5 text-[12px]"><span className="truncate">{t('panel.tab.materials')}</span></TabsTrigger>
-            <TabsTrigger data-side-tab="titles" value="titles" className="min-w-0 flex-1 overflow-hidden rounded-lg px-1.5 text-[12px]"><span className="truncate">{t('panel.tab.titles')}</span></TabsTrigger>
-            <TabsTrigger data-side-tab="settings" value="settings" className="min-w-0 flex-1 overflow-hidden rounded-lg px-1.5 text-[12px]"><span className="truncate">{t('panel.tab.settings')}</span></TabsTrigger>
+            <TabsTrigger data-side-tab="materials" value="materials" title={t('panel.tab.materials')} className="min-w-0 flex-auto overflow-hidden whitespace-nowrap rounded-lg px-1 text-[12px]"><span className="truncate">{t('panel.tab.materials')}</span></TabsTrigger>
+            <TabsTrigger data-side-tab="titles" value="titles" title={t('panel.tab.titles')} className="min-w-0 flex-auto overflow-hidden whitespace-nowrap rounded-lg px-1 text-[12px]"><span className="truncate">{t('panel.tab.titles')}</span></TabsTrigger>
+            <TabsTrigger data-side-tab="settings" value="settings" title={t('panel.tab.settings')} className="min-w-0 flex-auto overflow-hidden whitespace-nowrap rounded-lg px-1 text-[12px]"><span className="truncate">{t('panel.tab.settings')}</span></TabsTrigger>
           </TabsList>
         </div>
 

@@ -16,10 +16,10 @@ export const writingSkillHtml = `<!doctype html>
 <meta name="robots" content="index,follow">
 <title>芦苇 · 公众号写作与协作 Skill</title>
 <style>
-html{color-scheme:light dark}body{margin:0 auto;max-width:920px;padding:32px 24px;font:15px/1.75 ui-monospace,SFMono-Regular,Consolas,"Liberation Mono",monospace}pre{white-space:pre-wrap;overflow-wrap:anywhere;margin:0}
+html{color-scheme:light dark}body{margin:0 auto;max-width:920px;padding:32px 24px;font:15px/1.75 ui-monospace,SFMono-Regular,Consolas,"Liberation Mono",monospace}nav{margin-bottom:20px;padding-bottom:12px;border-bottom:1px solid rgba(128,128,128,.25);font-family:system-ui,-apple-system,sans-serif;font-size:13px}nav a{color:inherit;opacity:.75;text-decoration:none}nav a:hover{opacity:1;text-decoration:underline}pre{white-space:pre-wrap;overflow-wrap:anywhere;margin:0}
 </style>
 </head>
-<body><main><pre>${escapeHtml(writingSkill)}</pre></main></body>
+<body><nav><a href="/">← 返回芦苇编辑器 / Back to Reed</a></nav><main><pre>${escapeHtml(writingSkill)}</pre></main></body>
 </html>`
 
 export const llmsText = `# Reed / 芦苇

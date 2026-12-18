@@ -10,6 +10,8 @@ import type { Block, Doc, InlineSeg, SignatureConfig } from './types'
 import type { DiagramResolver, ImageResolver, MathResolver } from './render'
 import type { LongImageMetrics } from './cards'
 import { esc } from './theme-kit'
+import { zh, type MsgKey } from './i18n.zh'
+import { en } from './i18n.en'
 import { applyTemplateCustomVars } from './template-custom'
 import { inline, listHtml } from './cards-render'
 import { renderLongTemplatePage, type LoadedLongTemplate } from './card-template'
@@ -66,6 +68,23 @@ export function leadItems(list: Extract<Block, { type: 'list' }>): boolean {
   })
 }
 
+function msg(lang: 'zh' | 'en', key: MsgKey): string {
+  const value = (lang === 'en' ? en : zh)[key]
+  return typeof value === 'function' ? value({}) : value
+}
+
+function formatSignature(sig: SignatureConfig, lang: 'zh' | 'en'): string {
+  const roles: [string, string][] = [
+    [msg(lang, 'render.sigLayout'), sig.layout.trim()],
+    [msg(lang, 'render.sigProof'), sig.proof.trim()],
+    [msg(lang, 'render.sigReview'), sig.review.trim()],
+  ]
+  return roles
+    .filter(([, name]) => Boolean(name))
+    .map(([role, name]) => `${esc(role)} ${esc(name)}`)
+    .join(' · ')
+}
+
 function blockHtml(block: Block, options: LongRenderOptions, lines: string[]): string {
   switch (block.type) {
     case 'paragraph': {
@@ -95,7 +114,10 @@ function blockHtml(block: Block, options: LongRenderOptions, lines: string[]): s
       return `<pre><code>${esc(block.code)}</code></pre>`
     }
     case 'math': return `<div class="reed-long-math">${options.resolveMath(block.tex, block.display) ?? `<pre>${esc(block.tex)}</pre>`}</div>`
-    case 'signature': return `<p class="reed-long-signature">${Object.values(options.sig).filter(Boolean).map(esc).join(' · ')}</p>`
+    case 'signature': {
+      const text = formatSignature(options.sig, options.lang)
+      return text ? `<p class="reed-long-signature">${text}</p>` : ''
+    }
     case 'hr': return lines[block.line]?.trim() === '---' ? '<div class="reed-long-divider" role="separator"></div>' : '<hr>'
     default: return ''
   }
@@ -112,7 +134,15 @@ function renderBlocks(blocks: readonly Block[], options: LongRenderOptions): str
  */
 function photoFigure(photo: LongPhoto, options: LongRenderOptions): string {
   const caption = photo.alt.trim()
-  return `<figure class="reed-long-photo"${caption ? ' data-has-caption' : ''}><img src="${esc(options.resolveImage(photo.src))}" alt="" data-long-photo>${
+  const rawSrc = photo.src.trim()
+  const resolved = rawSrc ? options.resolveImage(rawSrc) : ''
+  if (!resolved) {
+    const label = msg(options.lang, 'theme.pendingImage')
+    return `<figure class="reed-long-photo" data-placeholder${caption ? ' data-has-caption' : ''}><div class="reed-long-photo-placeholder"><span class="reed-long-photo-placeholder-label">${esc(label)}</span>${
+      caption ? `<span class="reed-long-photo-placeholder-alt">${esc(caption)}</span>` : ''
+    }</div></figure>`
+  }
+  return `<figure class="reed-long-photo"${caption ? ' data-has-caption' : ''}><img src="${esc(resolved)}" alt="" data-long-photo>${
     caption ? `<figcaption class="reed-long-photo-caption" hidden>${esc(caption)}</figcaption>` : ''}</figure>`
 }
 
@@ -151,6 +181,7 @@ export function renderLongArticle(
   if (options.templateSource) root.dataset.cardTemplateSource = options.templateSource
   root.dataset.variant = options.variant
   root.dataset.kind = 'long'
+  root.dataset.hasHeader = String(model.hasHeader)
   root.style.width = `${LONG_WIDTH}px`
   root.style.setProperty('--long-pad-x', `${options.metrics.padX}px`)
   root.style.setProperty('--long-content-w', `${options.metrics.contentWidth}px`)
@@ -216,6 +247,7 @@ export function layoutLongPhotoGroups(root: HTMLElement, metrics: LongImageMetri
     const figures = Array.from(group.querySelectorAll<HTMLElement>('.reed-long-photo'))
     if (!figures.length) continue
     const aspects = figures.map((figure) => {
+      if (figure.hasAttribute('data-placeholder')) return 16 / 9
       const image = figure.querySelector('img')
       const width = Number(image?.dataset.naturalWidth ?? 0) || image?.naturalWidth || 0
       const height = Number(image?.dataset.naturalHeight ?? 0) || image?.naturalHeight || 0

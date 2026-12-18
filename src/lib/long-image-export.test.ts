@@ -44,6 +44,21 @@ describe('photo preparation failure', () => {
     expect(image.dataset.longMissing).toBe('true')
     expect(root.querySelectorAll('.reed-long-photo-row')).toHaveLength(1)
   })
+
+  it('lays out empty-src placeholder figures cleanly without reporting failed images', async () => {
+    document.body.innerHTML = '<div class="reed-long-root"><div class="reed-long-photos"><div class="reed-long-photo-frame"><div class="reed-long-photo-row">' +
+      '<figure class="reed-long-photo" data-placeholder><div class="reed-long-photo-placeholder"><span class="reed-long-photo-placeholder-label">待插入图片</span></div></figure>' +
+      '</div></div></div></div>'
+    const root = document.querySelector<HTMLElement>('.reed-long-root')!
+    const result = await prepareLongImages(root, { padX: 24, contentWidth: 492, photoGap: 4, photoInset: 13 }, {
+      scale: 2,
+      signal: new AbortController().signal,
+    })
+    expect(result.failed).toEqual([])
+    const figure = root.querySelector<HTMLElement>('.reed-long-photo[data-placeholder]')!
+    expect(Number.parseFloat(figure.style.width)).toBeCloseTo(466, 0)
+    expect(Number.parseFloat(figure.style.height)).toBeCloseTo(466 / (16 / 9), 0)
+  })
 })
 
 describe('tile cut planning', () => {
