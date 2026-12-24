@@ -10,6 +10,7 @@ import type { MaterialItem } from '@/lib/render'
 
 type Props = {
   layout: ArticleLayout
+  showFooter: boolean
   disabled: boolean
   materials: MaterialItem[]
   onApply: (value: ArticleLayout) => void
@@ -71,7 +72,7 @@ export function BrandPanel(p: Props) {
           <Plus size={13} aria-hidden />{t('brand.snippets')}
         </button>
       </div>
-      <details data-brand-footer>
+      {p.showFooter && <details data-brand-footer>
         <summary className="cursor-pointer py-1 font-medium">{t('brand.footer')}{p.layout.footer ? ' ✓' : ''}</summary>
         <fieldset disabled={p.disabled || busy} className="mt-2 min-w-0 space-y-2">
           <label className="flex items-center gap-2">
@@ -106,7 +107,7 @@ export function BrandPanel(p: Props) {
             if (window.confirm(t('brand.clearConfirm'))) p.onFooter(undefined)
           }}>{t('brand.clear')}</button>}
         </fieldset>
-      </details>
+      </details>}
       <Dialog open={!!library} onOpenChange={next => { if (!next) setLibrary(null) }}>
         <DialogContent className="max-h-[88dvh] overflow-y-auto !bg-surface-base sm:max-w-lg">
           <DialogHeader>

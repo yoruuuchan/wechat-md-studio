@@ -16,7 +16,7 @@ interface Props {
   source: string
   mode: EditionMode
   value?: Editions
-  onChange: (value: Editions | undefined) => void
+  onChange: (value: Editions | undefined) => boolean | void
   /** Zero-based line in the rendered platform edition. */
   line?: number
   onConnectAi?: () => void
@@ -118,6 +118,8 @@ function EditionEditor({ source, mode, value, line, onChange, onOpenChange, onCo
   const [page, setPage] = useState(projection.stale ? 'review' : 'blocks')
   const [rewrite, setRewrite] = useState('')
   const activeRow = rows.find(row => String(row.line) === selection)
+  const activeText = activeRow?.edit?.replacement ?? activeRow?.anchor.original ?? ''
+  const rowHasImage = editionImages(activeText).length > 0
   const selectedButton = useRef<HTMLButtonElement>(null)
   useEffect(() => {
     selectedButton.current?.scrollIntoView?.({ block: 'nearest' })
@@ -153,8 +155,7 @@ function EditionEditor({ source, mode, value, line, onChange, onOpenChange, onCo
       toast.error(t('editionDialog.invalid'))
       return
     }
-    onChange(updated)
-    onOpenChange(false)
+    if (onChange(updated) !== false) onOpenChange(false)
   }
 
   const choices = [
@@ -245,7 +246,7 @@ function EditionEditor({ source, mode, value, line, onChange, onOpenChange, onCo
                       patch({ edits: draft.edits?.filter(edit => edit !== activeRow.edit) })}>{t('editionDialog.restore')}</button>}
                   </div>
                   <textarea data-edition-text aria-label={t('editionDialog.text')} rows={7} className={input}
-                    value={activeRow.edit?.replacement ?? activeRow.anchor.original} disabled={activeRow.edit?.hidden}
+                    value={activeText} disabled={activeRow.edit?.hidden}
                     onChange={event => setDraft(editEditionRow(draft, activeRow, { replacement: event.target.value }))} />
                   <div className="flex flex-wrap gap-x-5 gap-y-1">
                     <label className="flex min-h-9 items-center gap-2 max-sm:min-h-11">
@@ -260,6 +261,11 @@ function EditionEditor({ source, mode, value, line, onChange, onOpenChange, onCo
                       {t('editionDialog.split')}
                     </label>}
                   </div>
+                  {rowHasImage && !activeRow.edit?.hidden && <div className="space-y-1" data-edition-block-cover>
+                    <span className="font-medium text-ink-1">{t('editionDialog.cover')}</span>
+                    {mode === 'wechat' && <p className="text-xs text-ink-3">{t('editionDialog.coverWechat')}</p>}
+                    <CoverChoices source={activeText} cover={draft.cover} onPick={cover => patch({ cover })} />
+                  </div>}
                   {activeRow.edit?.replacement !== undefined && <details>
                     <summary className="cursor-pointer text-xs">{t('editionDialog.original')}</summary>
                     <pre className="mt-2 whitespace-pre-wrap break-words font-sans">{activeRow.anchor.original}</pre>
@@ -309,10 +315,11 @@ function EditionEditor({ source, mode, value, line, onChange, onOpenChange, onCo
             <div className="flex flex-wrap items-center gap-2">
               <button className={secondary} data-edition-copy disabled={outdated || !base.trim()}
                 onClick={() => void copyAiText(prompt, t('ai.label.prompt'))}>{t('editionDialog.copyPrompt')}</button>
-              {onConnectAi && <button className={secondary} data-edition-connect disabled={dirty || outdated} onClick={onConnectAi}>
+              {onConnectAi && <button className={secondary} data-edition-connect disabled={dirty || outdated || projection.stale} onClick={onConnectAi}>
                 {t('editionDialog.connect')}
               </button>}
             </div>
+            {projection.stale && onConnectAi && <p className="text-xs text-warn-700">{t('versionTools.reviewFirst', { name: platform })}</p>}
             {dirty && onConnectAi && <p className="text-xs text-ink-3">{t('editionDialog.saveFirst')}</p>}
             <label className="block space-y-2">
               <span className="font-medium text-ink-1">{t('editionDialog.rewrite')}</span>

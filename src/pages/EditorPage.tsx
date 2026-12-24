@@ -2289,18 +2289,19 @@ export default function EditorPage() {
   )
 
   const applyEdition = (value: Editions | undefined) => {
-    if (!editing || editing.id !== activeId || !activeDoc || !contentReadable) return
+    if (!editing || editing.id !== activeId || !activeDoc || !contentReadable) return false
     const before = activeDoc
     const target = editing.mode
     const next = { ...layout, editions: value }
-    if (!articleLayoutSchema.safeParse(next).success) { toast.error(t('versionTools.tooBig')); return }
+    if (!articleLayoutSchema.safeParse(next).success) { toast.error(t('versionTools.tooBig')); return false }
     if (value?.[target]?.whole?.source !== layout.editions?.[target]?.whole?.source) void checkpointBeforeReplace(before)
     changeLayout(old => ({ ...old, editions: value }))
+    return true
   }
 
   const sidebarPaneBody = (
     <SidePanel key={activeId}
-      brandTools={<BrandPanel layout={layout} disabled={!contentReadable} materials={materials}
+      brandTools={<BrandPanel showFooter={previewMode === 'wechat'} layout={layout} disabled={!contentReadable} materials={materials}
         onApply={preset => { changeLayout(old => applyBrand(old, preset)); toast.success(t('brand.done')) }}
         onFooter={footer => changeLayout(old => ({ ...old, footer }))}
         onUpload={async file => {

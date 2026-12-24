@@ -11,6 +11,12 @@ export function sharedText(doc: DocRecord, mode: EditionMode | undefined = doc.r
   return projectEdition(doc.content, mode, doc.layout?.editions).source
 }
 
+// An orphaned "hide" edit may expose a previously hidden paragraph. Never
+// send a fallback projection to an external editor before the author reviews it.
+export function leaseNeedsReview(doc: DocRecord, mode = doc.remoteMcp?.edition?.mode) {
+  return !!mode && projectEdition(doc.content, mode, doc.layout?.editions).stale
+}
+
 export function leaseView(doc: DocRecord) {
   return doc.remoteMcp?.edition
     ? { name: doc.remoteMcp.name, content: sharedText(doc) }

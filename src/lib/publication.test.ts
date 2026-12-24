@@ -6,7 +6,7 @@ import { addImageKeys, layoutTexts } from '@contracts/brand'
 import { applyBrand, newLayout, saveLayoutDefault, reusableLayout } from './article-layout'
 import { readBrands, savedBrandTexts, writeBrandEntry } from './brand-presets'
 import { publication } from './publication'
-import { leaseView, sharedText, withRemoteText } from './edition-lease'
+import { leaseNeedsReview, leaseView, sharedText, withRemoteText } from './edition-lease'
 import { exportReed, importReed } from './reed-package'
 import { saveReedImage } from './reed-assets'
 import { rewriteLayoutImages } from './reed-document'
@@ -64,6 +64,16 @@ describe('brand, edition and source separation', () => {
     expect(publication(source, 'cards', layout).source).toContain('# Compact')
     expect(publication(source, 'long', layout).source).toContain('# Long')
     expect(publication('', 'wechat', layout).doc.blocks).toHaveLength(0)
+  })
+
+  it('pauses the platform lease if a previously hidden paragraph no longer matches', () => {
+    const record = { ...doc, layout: { ...layout, editions: { cards: { edits: [
+      { original: 'Original', occurrence: 1, count: 1, hidden: true },
+    ] } } } }
+    expect(sharedText(record)).not.toContain('Original')
+    expect(leaseNeedsReview(record)).toBe(false)
+    expect(leaseNeedsReview({ ...record, content: source + ' changed' })).toBe(true)
+    expect(leaseNeedsReview({ ...record, content: source + ' changed' }, 'wechat')).toBe(false)
   })
 
   it('projects and writes only the leased platform, even when AI renames the file', () => {

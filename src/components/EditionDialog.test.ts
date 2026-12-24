@@ -36,6 +36,22 @@ describe('platform editor', () => {
     vi.clearAllMocks()
   })
 
+  it('can choose a cover straight from an image selected in the preview', () => {
+    open({ source: '# Weekend\n\n![Coast](img:coast)', line: 2 })
+    click('cover="0"')
+    click('apply')
+    expect(onChange).toHaveBeenCalledWith({ cards: { cover: 'img:coast' } })
+  })
+
+  it('keeps a rejected edit open so the author can fix it', () => {
+    const onOpenChange = vi.fn()
+    open({ line: 2, onOpenChange, onChange: () => false })
+    type('text', 'Updated')
+    click('apply')
+    expect(onOpenChange).not.toHaveBeenCalled()
+    expect(input('text').value).toBe('Updated')
+  })
+
   it('selects a preview block, stages changes and preserves concurrent edits on other platforms', () => {
     open({ line: 4 })
     expect(input('text').value).toBe('Two')

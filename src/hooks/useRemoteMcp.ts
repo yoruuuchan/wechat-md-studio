@@ -1,5 +1,5 @@
 import type { EditionMode } from '@contracts/edition'
-import { bindingOf, leaseKey, leaseView, sameLeaseView, sharedText, withRemoteText } from '@/lib/edition-lease'
+import { bindingOf, leaseKey, leaseNeedsReview, leaseView, sameLeaseView, sharedText, withRemoteText } from '@/lib/edition-lease'
 import { useCallback, useEffect, useRef, useState, type Dispatch, type SetStateAction } from 'react'
 import type { RemoteMcpCredentials, RemoteMcpDoc, RemoteMcpSnapshot, RemoteMcpWriteResult } from '@contracts/remote-mcp'
 import { documentHash } from '@/lib/content-hash'
@@ -24,6 +24,10 @@ async function request<T>(path: string, method = 'GET', body?: object): Promise<
     throw new RequestError(response.status, result.error || t('mcp.err.service'))
   }
   return result as T
+}
+
+function reviewNotice(mode: EditionMode) {
+  return t('versionTools.reviewFirst', { name: t(`topbar.mode.${mode}`) })
 }
 
 const pathOf = (id: string) => `/${encodeURIComponent(id)}`
@@ -104,6 +108,11 @@ export function useRemoteMcp({ docs, activeId, setDocs }: {
         setError(t('mcp.err.revoked'))
         return
       }
+      if (binding.edition && leaseNeedsReview(local)) {
+        setPhase({ id, value: 'error' })
+        setError(reviewNotice(binding.edition.mode))
+        return
+      }
       const view = leaseView(local)
       const hash = await documentHash(view.name, view.content)
       const live = docsRef.current.find((d) => d.id === id)
@@ -176,6 +185,7 @@ export function useRemoteMcp({ docs, activeId, setDocs }: {
   const create = useCallback((mode?: EditionMode) => mutate(async () => {
     const local = docsRef.current.find((d) => d.id === activeId)
     if (!local || local.remoteMcp || local.contentLoaded === false) return
+    if (mode && leaseNeedsReview(local, mode)) throw new Error(reviewNotice(mode))
     const edition = mode ? { mode, key: 'version-' + crypto.randomUUID() } : undefined
     const text = sharedText(local, mode)
     const result = await request<RemoteMcpSnapshot & { endpoint: string; token: string | null }>('', 'POST', {
@@ -214,6 +224,7 @@ export function useRemoteMcp({ docs, activeId, setDocs }: {
     if (local.contentLoaded === false) return
     const remote = await request<RemoteMcpSnapshot | null>(pathOf(leaseKey(local)))
     if (!remote || remote.connection.id !== local.remoteMcp.id) { detach(activeId, local.remoteMcp.id); return }
+    if (local.remoteMcp.edition && leaseNeedsReview(local)) throw new Error(reviewNotice(local.remoteMcp.edition.mode))
     if (choice === 'local') {
       const result = await request<RemoteMcpWriteResult>(pathOf(leaseKey(local)), 'PUT', {
         connectionId: local.remoteMcp.id, ...leaseView(local), baseHash: remote.doc.hash,

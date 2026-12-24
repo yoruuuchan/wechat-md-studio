@@ -80,7 +80,7 @@ describe('card cover and manual pagination', () => {
     expect(photo.src).toMatch(/^data:image\/png/)
     expect(photo.dataset).toMatchObject({ reedLine: '4', reedFigure: '1' })
     const body = bodies(pages)[0]
-    expect(body.querySelector('figure img')?.src).toBe(photo.src)
+    expect(body.querySelector<HTMLImageElement>('figure img')?.src).toBe(photo.src)
     expect(body.querySelector('[data-card-cover]')).toBeNull()
     expect(template.content.querySelector('button')).toBeNull()
   })

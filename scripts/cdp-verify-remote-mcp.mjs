@@ -342,6 +342,46 @@ try {
     await send('Page.navigate', { url: appUrl }, sessionId)
     await waitFor('Boolean(window.__mopaiCodemirror)', 'expired draft reload')
     check('expired local draft survives reopen', await editor() === afterRevoke)
+
+    // A platform lease must not send hidden source paragraphs or overwrite
+    // the original when a client submits a complete replacement.
+    const source = '# Trip\n\nCard description\n\nSource only'
+    const card = '# Coast\n\nCard rewrite'
+    await edit(source)
+    await click(select('[data-preview-mode=cards]'))
+    await click(select('[data-edit-version]'))
+    await waitFor(select('[data-edition-dialog=cards]'), 'platform editor')
+    await click(select('[data-edition-item="4"]'))
+    await click(select('[data-edition-hide]'))
+    await click(select('[data-edition-apply]'))
+    await waitFor('!document.querySelector("[data-edition-dialog]")', 'apply platform hide')
+    await click(select('[data-edit-version]'))
+    await click(select('[data-edition-tab=ai]'))
+    await click(select('[data-edition-connect]'))
+    await waitFor(select('[data-mcp-version=cards]'), 'platform authorization')
+    await click(select('[data-mcp-create]'))
+    await waitFor(select('input[aria-label="MCP Authorization"]'), 'card grant')
+    const cardToken = (await ev(`document.querySelector('input[aria-label="MCP Authorization"]').value`)).replace(/^Bearer /, '')
+    await closeDialog()
+    const cardClient = await connect(cardToken)
+    const cardBase = (await read(cardClient)).doc
+    check('AI reads only the card edition', cardBase.content.includes('Card description') && !cardBase.content.includes('Source only'))
+    await edit(source + ' updated')
+    await waitFor(select('[data-review-version]'), 'changed hidden paragraph needs review')
+    await sleep(2600)
+    check('unresolved hide never leaks the changed paragraph', (await read(cardClient)).doc.hash === cardBase.hash)
+    await edit(source)
+    await waitFor('!document.querySelector("[data-review-version]")', 'restored source matches')
+    check('platform rewrite accepted', !(await write(cardClient, card, cardBase.hash)).isError)
+    await waitFor(`[...document.querySelectorAll('[data-card-index]')].some(el => el.textContent.includes('Card rewrite'))`, 'AI → cards only')
+    check('platform rewrite leaves the source intact', await editor() === source)
+    await click(select('[data-preview-mode=wechat]'))
+    await waitFor(`document.querySelector('[data-preview-article]')?.textContent.includes('Source only')`, 'other platform preserved')
+    await click(select('[data-mcp-editor-status]'))
+    await click(select('[data-mcp-revoke]'))
+    await waitFor(select('[data-mcp-create]'), 'platform revoke')
+    check('platform revocation invalidates token', (await probe(cardToken)).status === 401)
+    await closeDialog()
   } else console.log('[SKIP] forced expiry: validated on the private database, no live SQL change')
 
   // Current editor screenshots, with no token-bearing dialog visible.
@@ -353,12 +393,12 @@ try {
   await waitFor('Boolean(window.__mopaiCodemirror)', 'light screenshot')
   await ev('document.fonts.ready.then(()=>true)')
   check('Reed brand appears in title, header and sample', await ev(`document.title.startsWith('芦苇') && document.querySelector('header').textContent.includes('芦苇') && window.__mopaiCodemirror.state.doc.toString().includes('欢迎使用芦苇')`))
-  await shot(publicUrl ? path.join(shots, 'public-editor-akari.png') : path.resolve('docs/images/editor-akari.png'))
+  await shot(publicUrl ? path.join(shots, 'public-editor-akari.png') : path.join(shots, 'editor-akari.png'))
   await ev(`localStorage.setItem('mopai.theme.v1','yoru'); true`)
   await send('Page.navigate', { url: appUrl }, sessionId)
   await waitFor('Boolean(window.__mopaiCodemirror)', 'dark screenshot')
   await ev('document.fonts.ready.then(()=>true)')
-  await shot(publicUrl ? path.join(shots, 'public-editor-yoru.png') : path.resolve('docs/images/editor-yoru.png'))
+  await shot(publicUrl ? path.join(shots, 'public-editor-yoru.png') : path.join(shots, 'editor-yoru.png'))
   check('dark theme wires the new entry', await ev(`document.documentElement.dataset.theme==='yoru' && document.documentElement.classList.contains('dark') && Boolean(document.querySelector('[data-open-ai-writing]'))`))
 
   if (!publicUrl) {
@@ -368,7 +408,7 @@ try {
     await waitFor(`document.querySelector('[data-theme-card] [data-theme-preview="rendered"]')`, 'rendered theme library')
     await ev('document.fonts.ready.then(()=>true)')
     check('theme library uses Reed in header and source filters', await ev(`document.querySelector('header').textContent.includes('芦苇') && document.querySelector('main').textContent.includes('芦苇') && !document.body.textContent.includes('公众号排版助手')`))
-    await shot(path.resolve('docs/images/theme-library.png'))
+    await shot(path.join(shots, 'theme-library.png'))
     for (const route of ['login', 'references', 'terms']) {
       await send('Page.navigate', { url: `${appUrl}${route}` }, sessionId)
       await waitFor(`document.body.textContent.includes('芦苇')`, `${route} brand`)

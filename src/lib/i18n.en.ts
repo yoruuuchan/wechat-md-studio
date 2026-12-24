@@ -241,7 +241,6 @@ export const en: Record<MsgKey, Msg> = {
   'versionTools.mcpHelp': 'AI can read and write the text of this version only. Sections following the draft stay synced until AI rewrites the version. The shared draft and other versions stay intact.',
   'versionTools.activeMcp': 'AI is currently editing “{name}”. Disconnect first to change access.',
   'versionTools.mcpAction': 'Give AI access to this version only',
-  'versionTools.stale': 'This article changed. Open the editor for this version again.',
   'topbar.mode.wechat': 'WeChat article',
   'topbar.mode.wechatShort': 'Article',
   'topbar.mode.cards': 'Xiaohongshu cards',

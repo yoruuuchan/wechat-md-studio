@@ -239,7 +239,6 @@ export const zh = {
   'versionTools.mcpHelp': 'AI 只能读写这个平台的文案。仍跟随底稿的内容会同步给 AI，首次改写后保留一份独立版本。底稿和其他平台保持原样。',
   'versionTools.activeMcp': '当前 AI 正在编辑「{name}」。请先断开，再更换授权范围。',
   'versionTools.mcpAction': '授权 AI 仅编辑这个版本',
-  'versionTools.stale': '本篇刚刚有改动，请重新打开调整窗口。',
   'topbar.mode.wechat': '公众号文章',
   'topbar.mode.wechatShort': '公众号',
   'topbar.mode.cards': '小红书卡片',

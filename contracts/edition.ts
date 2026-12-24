@@ -23,7 +23,7 @@ const editionSchema = z.object({
 
 export const editionsSchema = z.object({
   wechat: editionSchema.optional(), cards: editionSchema.optional(), long: editionSchema.optional(),
-})
+}).refine(value => JSON.stringify(value).length <= 16_000_000)
 export type Editions = z.infer<typeof editionsSchema>
 export type Edition = z.infer<typeof editionSchema>
 export type EditionEdit = z.infer<typeof blockEditSchema>

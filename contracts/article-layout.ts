@@ -25,8 +25,7 @@ export const articleLayoutSchema = z.object({
   footer: footerSchema.optional(),
   editions: editionsSchema.optional(),
   manualDiagrams: z.boolean().optional(),
-}).refine(v => JSON.stringify({ ...v, editions: undefined, footer: undefined, typography: undefined }).length <= 65536
-  && (!v.editions || JSON.stringify(v.editions).length <= 16_000_000))
+}).refine(v => JSON.stringify({ ...v, editions: undefined, footer: undefined, typography: undefined }).length <= 65536)
 
 export type ArticleLayout = z.infer<typeof articleLayoutSchema>
 
