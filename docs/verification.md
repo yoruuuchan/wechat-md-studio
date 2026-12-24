@@ -55,7 +55,7 @@ Worker 端口通常为应用端口 + 10，运行前也要确认可用；脚本�
 | 编辑器字体回退 | `node scripts/cdp-verify-editor-fonts.mjs 4128 9728 [输出目录] [标签]` | 1440px 下分别探测编辑器中文字、拉丁、数字、中英文标点的 Chrome 实际渲染字体（中文须为打包的 Noto Sans SC 且 isCustomFont，拉丁保持 Geist Mono、无系统回退），并留明暗两态截图；自带应用、mock 图床与 Chrome，证据 JSON 与截图写入输出目录 |
 | 慢网云端保存 | `node scripts/cdp-verify-slow-cloud-save.mjs 4131 9731` | 每次保存请求拖慢 2.5 秒、分段连续输入：不误报冲突、同一篇同时最多一个保存在路上、云端拿到全部内容；零延迟对照 |
 | 保存状态与恢复提示 | `node scripts/cdp-verify-save-status.mjs 4126 9726` | 本机提交时间、写失败与重试、切稿和迟到回执、未归档 / 同步中 / 网络失败、首次云端读取失败、冲突副本、撤销恢复、中英文、明暗主题、键盘焦点和窄屏 |
-| 游客保存指引 | `node scripts/cdp-verify-guest-save-guidance.mjs 4129 9729` | 匿名保存详情说明本机存储与换浏览器 / 清站点数据的影响、「下载 Markdown」「下载整包备份」两个真实下载动作、站长登录命名、/login 与 /drafts 的"不开放注册"口径、中英文、明暗主题、390px 不横向溢出、退出与已登录深链、AI 提示词复制与匿名单篇 MCP |
+| 游客保存指引 | `node scripts/cdp-verify-guest-save-guidance.mjs 4129 9729` | 匿名保存详情说明本机存储与换浏览器 / 清站点数据的影响、含图稿件包和文字备份入口、Markdown 文件下载、站长登录命名、/login 与 /drafts 的"不开放注册"口径、中英文、明暗主题、390px 不横向溢出、退出与已登录深链、AI 提示词复制与匿名单篇 MCP |
 | 响应式编辑器布局 | `node scripts/cdp-verify-mobile-panes.mjs 4128 9728` | 1536/1280px 三栏、1100/960/768/700px 编辑 + 预览两栏、320/390/430px 单面板；每档无横向滚动与被裁切 / 重叠的顶栏控件（手机是顶栏里的模式胶囊，不再有单独模式行）；768px 抽屉可开可关（按钮 / Esc / 点外部）、内容与宽屏右栏一致（含模式专属的「主题 / 模板」标签）、关闭再开保留标签页、封面大标题可见；切面板后正文 / 光标 / 滚动 / 上传不丢；复制 / 导入 / 裁切上传真实完成；弹窗、中英文、明暗主题（从「设置」标签切换）、触控与键盘、软键盘视口收缩；按档位截图并生成 index.html |
 | 手机素材 / 发布检查跳转 | `node scripts/cdp-verify-mobile-jump.mjs 4128 9728 [输出目录] [标签]` | 390px / 320px 点素材行后可见面板切回编辑、光标落在图片源行，发布前检查的跳转同样回到编辑面板与对应行；1536px宽屏跳转与三栏布局不变；每档留修复前后截图与证据 JSON，自带应用、mock 图床与 Chrome |
 | 素材接口失败 / 引用未知 | `node scripts/cdp-verify-materials-states.mjs 4120 9720` | 用量、孤儿判定、图片列表分别失败与同时离线；重试恢复、后台刷新失败保留过期数据、本机草稿引用读取失败、真实空素材、单图删除失败保留账目；双标签竞态（另一标签页新建本机未归档引用后，点击清理会重新扫描、把最新引用作为 `alsoKeep` 发送，受保护图仍返回 skipped 且图床没收到 DELETE、账本保留，另一张正常删除）；点击时本机读取失败停止批量清理、不发 DELETE、给出错误与重试，恢复后重试真正完成清理；中英文文案 |
@@ -69,7 +69,7 @@ Worker 端口通常为应用端口 + 10，运行前也要确认可用；脚本�
 | 侧栏单图回填 | `node scripts/cdp-verify-single-slot-upload.mjs 4106 9706 4206` | 侧栏单图占位 / 替换精确回填、同 alt 多占位、自动与手动裁切、多选只传第一张并提示、切稿与上传中文字保留、编辑器工具栏 / 拖入 / 粘贴仍按发起位置新增 |
 | 公式就绪 / 复制与 HTML 导出 | `node scripts/cdp-verify-math-readiness.mjs 4113 9713 4213` | MathJax 慢加载、断网、坏公式、改公式、切稿、Mermaid 并存时，复制与干净正文 / 预览页导出先开「发布前检查」；未完成公式与图表不能默认通过，确认后才复制真实 SVG |
 | 卡片 /长图公式与图表就绪 | `node scripts/cdp-verify-graphics-gate.mjs 4113 9713 4213` | 卡片与长图在慢 MathJax、坏公式、延迟 Mermaid、Mermaid 失败时按钮禁用、无下载、可见原因与重试；就绪后恢复导出并真的产生下载；证据截图在 `verify-out/graphics-gate/`，独立 `data/audit-a06.db` 与本地图床 |
-| 发布前检查 | `node scripts/cdp-verify-publish-preflight.mjs 4127 9727` | 纯文字稿一键通过；空图片位 / 本机内网地址 / 外链地址 / 坏公式 / 未完成图表各自可定位与可定位跳转；提醒需显式勾选、阻断项只能显式绕过；复制用点击那一刻的最新稿件；Markdown 与整包备份不受阻断；慢网、图床报错、切稿、键盘操作与中英文 |
+| 发布前检查 | `node scripts/cdp-verify-publish-preflight.mjs 4127 9727` | 纯文字稿一键通过；空图片位 / 本机内网地址 / 外链地址 / 坏公式 / 未完成图表各自可定位与可定位跳转；提醒需显式勾选、不可发布的本机图片与读取失败的图片会阻止复制，普通风险需显式确认；复制用点击那一刻的最新稿件；Markdown 与整包备份不受阻断；慢网、图床报错、切稿、键盘操作与中英文，以及单张 PNG、整套 ZIP、长图和动效中断重试 |
 
 以上入口分别为 [agent](../scripts/cdp-verify-agent.mjs)、[skill](../scripts/verify-agent-skill.mjs)、
 [sync](../scripts/cdp-verify-docs-sync.mjs)、[draft-recovery](../scripts/cdp-verify-draft-recovery.mjs)、

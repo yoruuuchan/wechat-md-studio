@@ -46,6 +46,13 @@ So I built Reed: write the draft once, get all three outputs, and let AI take pa
 
 — Yoru
 
+## Your first article
+
+1. Start writing, paste text, or import Word or Markdown. The example preview stays out of your blank draft. Open the sample article to explore the syntax.
+2. Reed uses the first heading or line of text as the draft name until you rename it. Each article keeps its theme, credits, card settings and long image settings. Use Article details to edit title ideas, the author and cover notes, or make this layout the default for new drafts.
+3. The arrow beside the draft name opens your library. Search titles or text, star and copy articles, browse local versions, and restore deleted drafts. Restoring an earlier version creates a separate copy.
+4. Before switching devices, download a .reed package from More. Restored images work locally in cards and long images. Upload them from Images before copying to WeChat. Check uncropped originals before sharing the file.
+
 ## Create with AI
 
 - **Draft with your own AI.** Open **AI 帮我写** (Help me write) and give the prompt or the [writing Skill](skills/wechat-typesetter/SKILL.md) to ChatGPT, Claude, Codex or another AI. Paste the Markdown back into Reed for refining. The Skill is currently written in Chinese.
