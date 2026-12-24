@@ -15,7 +15,7 @@ COOKIE=""
 trap 'rm -f "$COOKIE_HDR"' EXIT
 # The session cookie is Secure, so curl's cookie jar drops it over plain HTTP.
 # Capture the header and send it back by hand instead.
-post() { curl -4 -sS -m 30 -H "Cookie: $COOKIE" -X POST -H 'Content-Type: application/json' -d "$2" "$APP/api/trpc/$1"; }
+post() { printf '%s' "$2" | curl -4 -sS -m 30 -H "Cookie: $COOKIE" -X POST -H 'Content-Type: application/json' --data-binary @- "$APP/api/trpc/$1"; }
 get()  { curl -4 -sS -m 30 -H "Cookie: $COOKIE" "$APP/api/trpc/$1"; }
 # GET with a tRPC input — queries that take one (docs.get) read the JSON-encoded
 # input from the query string.
@@ -43,7 +43,7 @@ const db = new DatabaseSync("/opt/mopai/app/data/mopai.db");
 const t = db.prepare("select name from sqlite_master where type=? order by name").all("table").map(r => r.name);
 console.log("  tables: " + t.join(", "));
 if (!t.includes("docs") || !t.includes("files")) throw new Error("expected both tables");
-' 2>&1 | grep -v Warning || true
+'
 
 echo
 echo "=== login ==="
@@ -55,50 +55,17 @@ echo "  session cookie captured (${#COOKIE} chars)"
 get auth.me | must | python3 -c 'import sys,json; r=json.load(sys.stdin); print("  auth.me name:", r["name"] if r else None); assert r'
 
 echo
-echo "=== pre-clean leftovers from an earlier interrupted run ==="
-# This script must be re-runnable: a previous run that died mid-way would
-# otherwise leave rows behind and break the row-count assertions below.
-# docs.remove is a SOFT delete: the tombstone stays in the recycle bin and
-# importLocal still sees the id as taken, so an interrupted run made the next
-# run fail at imported==1. Hard-purge our own test ids straight from sqlite.
-post docs.remove '{"json":{"id":"acc-1"}}' | must >/dev/null
-post docs.remove '{"json":{"id":"acc-2"}}' | must >/dev/null
-DB="${MOPAI_DB:-/opt/mopai/app/data/mopai.db}"
-if [ -f "$DB" ]; then
-  node -e 'const {DatabaseSync}=require("node:sqlite");const db=new DatabaseSync(process.argv[1]);const r=db.prepare("delete from docs where id like ?").run("acc-%");console.log("  hard-purged acc- rows (incl. tombstones):", r.changes);' "$DB" \
-    || echo "  WARN: sqlite hard-purge skipped; tombstones may fail the assertions below"
-else
-  echo "  WARN: $DB not found; skipping the tombstone purge"
-fi
-get docs.list | must | python3 -c '
-import sys, json
-rows = [r for r in json.load(sys.stdin)["items"] if r["id"].startswith("acc-")]
-assert not rows, rows
-print("  clean start")
-'
-# Also clear stale test uploads. Only files whose names this suite itself
-# generates are touched - never "everything that happens to be there".
-STALE=$(get storage.list | must | python3 -c '
-import sys, json
-names = ("acceptance.png", "final-check.png", "keep.png", "drop.png", "orphan.png", "used.png")
-keys = [r["key"] for r in json.load(sys.stdin) if (r.get("name") or "").endswith(names)]
-print(json.dumps(keys))
-')
-if [ "$STALE" != "[]" ]; then
-  post storage.removeOrphans "{\"json\":{\"keys\":$STALE}}" | must | python3 -c '
-import sys, json
-print("  cleared stale test uploads:", json.load(sys.stdin)["deleted"])
-'
-fi
-
-echo
+# Generate private fixture IDs. A previous upload may belong to an unsynced
+# browser draft even when the server reports it as unreferenced.
+TEST_PREFIX="reed-test-$(python3 -c 'import secrets; print(secrets.token_hex(12))')-"
+export TEST_PREFIX
 echo "=== docs CRUD ==="
 # save is update-only by contract: new rows come from saveToDrafts/importLocal.
 # Every write carries the hash the row was read at: the server compare-and-swaps
 # on it, so a stale base is refused instead of overwriting someone else's text.
-H=$(post docs.saveToDrafts '{"json":{"id":"acc-1","name":"验收稿","content":"# 一\n","updatedAt":1791310000000}}' \
+H=$(post docs.saveToDrafts '{"json":{"id":"'"${TEST_PREFIX}"'1","name":"验收稿","content":"# 一\n","updatedAt":1791310000000}}' \
   | must | python3 -c 'import sys,json; print(json.load(sys.stdin)["hash"])')
-H=$(post docs.save "{\"json\":{\"id\":\"acc-1\",\"name\":\"验收稿改名\",\"content\":\"# 二\\n\",\"updatedAt\":1791310001000,\"baseHash\":\"$H\"}}" \
+H=$(post docs.save "{\"json\":{\"id\":\"${TEST_PREFIX}1\",\"name\":\"验收稿改名\",\"content\":\"# 二\\n\",\"updatedAt\":1791310001000,\"baseHash\":\"$H\"}}" \
   | must | python3 -c '
 import sys, json
 r = json.load(sys.stdin)
@@ -106,40 +73,40 @@ assert r.get("ok") is True and r.get("missing") is False, r
 print(r["hash"])
 ')
 get docs.list | must | python3 -c '
-import sys, json
+import sys, json, os
 # Only look at this script own rows: the app seeds a demo 稿件 into an empty
 # database, so a global row count is not ours to assert on. The list is
 # metadata-only (id/name/times/hash) these days, which is all this check needs.
-mine = [r for r in json.load(sys.stdin)["items"] if r["id"].startswith("acc-")]
-assert len(mine) == 1, "expected exactly 1 acc- row, got %d: %s" % (len(mine), mine)
+mine = [r for r in json.load(sys.stdin)["items"] if r["id"].startswith(os.environ["TEST_PREFIX"])]
+assert len(mine) == 1, "expected exactly 1 fixture row, got %d: %s" % (len(mine), mine)
 assert mine[0]["name"] == "验收稿改名", "update did not apply in place: %s" % mine[0]["name"]
-print("  acc- rows=%d name=%s" % (len(mine), mine[0]["name"]))
+print("  fixture rows=%d name=%s" % (len(mine), mine[0]["name"]))
 print("  update-in-place OK")
 '
 
 echo
 echo "=== a save for a deleted id must not revive the article ==="
-post docs.save '{"json":{"id":"acc-ghost","name":"复活稿","content":"# 诈尸\n","updatedAt":1791310000500}}' | must | python3 -c '
+post docs.save '{"json":{"id":"'"${TEST_PREFIX}"'ghost","name":"复活稿","content":"# 诈尸\n","updatedAt":1791310000500}}' | must | python3 -c '
 import sys, json
 r = json.load(sys.stdin)
 assert r.get("missing") is True, "expected missing=true for an unknown id: %s" % r
 print("  server answered missing=true")
 '
 get docs.list | must | python3 -c '
-import sys, json
-mine = [r for r in json.load(sys.stdin)["items"] if r["id"] == "acc-ghost"]
+import sys, json, os
+mine = [r for r in json.load(sys.stdin)["items"] if r["id"] == os.environ["TEST_PREFIX"] + "ghost"]
 assert not mine, "save re-created a deleted article: %s" % mine
 print("  no zombie row created")
 '
-post docs.importLocal '{"json":{"docs":[{"id":"acc-1","name":"旧","content":"x","updatedAt":1},{"id":"acc-2","name":"新的","content":"y","updatedAt":2}]}}' \
+post docs.importLocal '{"json":{"docs":[{"id":"'"${TEST_PREFIX}"'1","name":"旧","content":"x","updatedAt":1},{"id":"'"${TEST_PREFIX}"'2","name":"新的","content":"y","updatedAt":2}]}}' \
   | must | python3 -c 'import sys,json; n=json.load(sys.stdin)["imported"]; print("  importLocal imported:", n); assert n == 1'
 
 echo
 echo "=== carousel ratio survives a save/load round trip ==="
-H=$(post docs.save "{\"json\":{\"id\":\"acc-1\",\"name\":\"轮播稿\",\"content\":\":::carousel 16:9 宽幅演示\\n![A]()\\n![B]()\\n:::\\n\",\"updatedAt\":1791310002000,\"baseHash\":\"$H\"}}" \
+H=$(post docs.save "{\"json\":{\"id\":\"${TEST_PREFIX}1\",\"name\":\"轮播稿\",\"content\":\":::carousel 16:9 宽幅演示\\n![A]()\\n![B]()\\n:::\\n\",\"updatedAt\":1791310002000,\"baseHash\":\"$H\"}}" \
   | must | python3 -c 'import sys,json; r=json.load(sys.stdin); assert r.get("ok") is True, r; print(r["hash"])')
 # The body is not part of the list any more; docs.get is the on-demand read.
-getq docs.get '{"json":{"id":"acc-1"}}' | must | python3 -c '
+getq docs.get '{"json":{"id":"'"${TEST_PREFIX}"'1"}}' | must | python3 -c '
 import sys, json
 row = json.load(sys.stdin)["doc"]
 assert ":::carousel 16:9" in row["content"], row["content"]
@@ -148,8 +115,7 @@ print("  ratio line stored verbatim:", row["content"].splitlines()[0])
 
 echo
 echo "=== storage stats + orphan cleanup ==="
-# Earlier checks in verify-all.sh leave their own images behind, so assert on
-# deltas rather than absolute totals.
+# The account may already have other uploads. Check deltas only.
 BASE_FILES=$(get storage.stats | must | python3 -c 'import sys,json; print(json.load(sys.stdin)["count"])')
 BASE_ORPHANS=$(get storage.orphans | must | python3 -c 'import sys,json; print(len(json.load(sys.stdin)))')
 echo "  baseline: files=$BASE_FILES orphans=$BASE_ORPHANS"
@@ -165,7 +131,7 @@ for n in keep drop; do
   OUR_KEYS="$OUR_KEYS $K"
   echo "  uploaded $n -> $K"
   if [ "$n" = keep ]; then
-    H=$(post docs.save "{\"json\":{\"id\":\"acc-1\",\"name\":\"引用稿\",\"content\":\"img:$K\",\"updatedAt\":1791310003000,\"baseHash\":\"$H\"}}" \
+    H=$(post docs.save "{\"json\":{\"id\":\"${TEST_PREFIX}1\",\"name\":\"引用稿\",\"content\":\"img:$K\",\"updatedAt\":1791310003000,\"baseHash\":\"$H\"}}" \
       | must | python3 -c 'import sys,json; r=json.load(sys.stdin); assert r.get("ok") is True, r; print(r["hash"])')
   fi
 done
@@ -192,22 +158,22 @@ print('  deleted=%s skipped=%s' % (r['deleted'], len(r['skipped'])))
 assert r['deleted'] == 0 and len(r['skipped']) == 1, r
 "
 
-KEYS=$(get storage.orphans | must | python3 -c 'import sys, json; print(json.dumps([r["key"] for r in json.load(sys.stdin)]))')
+DROP=$(echo "$OUR_KEYS" | awk '{print $2}')
+KEYS=$(printf '["%s"]' "$DROP")
 post storage.removeOrphans "{\"json\":{\"keys\":$KEYS}}" | must | python3 -c "
 import sys, json
 r = json.load(sys.stdin)
 print('  cleaned: deleted=%s freed=%s' % (r['deleted'], r['freedBytes']))
-# Every image this script uploads is 70 bytes, but the orphan list can also
-# contain larger leftovers from an interrupted run, so tie the byte count to
-# what was actually deleted rather than to a fixed total.
-assert r['deleted'] == $BASE_ORPHANS + 1, r
-assert r['freedBytes'] >= 70 * ($BASE_ORPHANS + 1), r
+assert r['deleted'] == 1, r
+assert r['freedBytes'] > 0, r
 "
 
 echo
 echo "=== teardown (only the keys this run created) ==="
-post docs.remove '{"json":{"id":"acc-1"}}' | must >/dev/null
-post docs.remove '{"json":{"id":"acc-2"}}' | must >/dev/null
+post docs.remove '{"json":{"id":"'"${TEST_PREFIX}"'1"}}' | must >/dev/null
+post docs.remove '{"json":{"id":"'"${TEST_PREFIX}"'2"}}' | must >/dev/null
+post docs.purge '{"json":{"id":"'"${TEST_PREFIX}"'1"}}' | must >/dev/null
+post docs.purge '{"json":{"id":"'"${TEST_PREFIX}"'2"}}' | must >/dev/null
 TEARDOWN=$(python3 -c "
 import json, sys
 print(json.dumps([k for k in '$OUR_KEYS'.split() if k]))
@@ -215,11 +181,12 @@ print(json.dumps([k for k in '$OUR_KEYS'.split() if k]))
 post storage.removeOrphans "{\"json\":{\"keys\":$TEARDOWN}}" | must | python3 -c "
 import sys, json
 r = json.load(sys.stdin)
-print('  removed our %s test image(s): deleted=%s' % (len($TEARDOWN), r['deleted']))
+assert r['deleted'] == 1, r
+print('  removed the remaining test image')
 "
 get docs.list | must | python3 -c '
-import sys, json
-mine = [r for r in json.load(sys.stdin)["items"] if r["id"].startswith("acc-")]
+import sys, json, os
+mine = [r for r in json.load(sys.stdin)["items"] if r["id"].startswith(os.environ["TEST_PREFIX"])]
 print("  our docs left:", len(mine))
 assert not mine
 '

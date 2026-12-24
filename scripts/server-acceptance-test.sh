@@ -7,7 +7,6 @@ set -uo pipefail
 APP="http://127.0.0.1:3100"
 
 ACCESS_KEY=$(sudo grep '^ACCESS_KEY=' /opt/mopai/app/.env | cut -d= -f2-)
-echo "access key loaded (len=${#ACCESS_KEY})"
 if [ -z "$ACCESS_KEY" ]; then
   echo "FATAL: ACCESS_KEY is empty — run this as a user that can sudo, or every"
   echo "       owner-path check below silently degrades into an anonymous one."
@@ -38,22 +37,23 @@ curl -4 -sS -m 10 -X POST -H 'Content-Type: application/json' \
 echo
 echo "### 4. login with real access key"
 COOKIE_JAR=$(mktemp)
+ANON_JAR=$(mktemp)
+trap 'rm -f "$COOKIE_JAR" "$ANON_JAR"' EXIT
 SET_COOKIE=$(curl -4 -sS -m 10 -c "$COOKIE_JAR" -D - -o /dev/null -X POST -H 'Content-Type: application/json' \
   -d "{\"json\":{\"accessKey\":\"$ACCESS_KEY\"}}" "$APP/api/trpc/auth.login" | grep -i '^set-cookie:' || true)
-echo "  set-cookie: ${SET_COOKIE:0:120}"
 # First-party session cookie: Lax keeps it out of third-party-cookie and
 # partitioning rules; None made browsers drop the session on refresh.
 # Secure is set only off-localhost, and this suite usually runs on loopback.
 case "$SET_COOKIE" in
   *HttpOnly*SameSite=Lax*) echo "  [PASS] cookie attributes HttpOnly+Lax" ;;
-  *) echo "  [FAIL] unexpected cookie attributes: $SET_COOKIE"; exit 1 ;;
+  *) echo "  [FAIL] unexpected cookie attributes"; exit 1 ;;
 esac
 case "$APP" in
   *127.0.0.1* | *localhost*) ;;
   *)
     case "$SET_COOKIE" in
       *Secure*) echo "  [PASS] Secure present on public host" ;;
-      *) echo "  [FAIL] public host without Secure: $SET_COOKIE"; exit 1 ;;
+      *) echo "  [FAIL] public host without Secure"; exit 1 ;;
     esac
     ;;
 esac
@@ -87,8 +87,7 @@ fi
 echo
 echo "### 7. storage.list shows the row"
 LIST=$(curl -4 -sS -m 10 -b "$COOKIE_JAR" "$APP/api/trpc/storage.list")
-echo "  $(printf '%s' "$LIST" | head -c 400)"
-if printf '%s' "$LIST" | grep -q 'acceptance.png'; then
+if [[ -n "$KEY" && "$LIST" == *"$KEY"* ]]; then
   echo "  [PASS] the owner sees their own upload"
 else
   echo "  [FAIL] the upload is missing from the owner's list"
@@ -110,7 +109,6 @@ fi
 
 echo
 echo "### 9. upload without a session now works (the gate is gone)"
-ANON_JAR=$(mktemp)
 ANON_UP=$(curl -4 -sS -m 30 -c "$ANON_JAR" -X POST -H 'Content-Type: application/json' \
   -d "{\"json\":{\"name\":\"anon-acceptance.png\",\"contentBase64\":\"$PNG_B64\",\"contentType\":\"image/png\"}}" \
   "$APP/api/trpc/storage.upload")
@@ -143,7 +141,14 @@ DEL=$(curl -4 -sS -m 20 -b "$ANON_JAR" -X POST -H 'Content-Type: application/jso
 echo "  $DEL"
 verdict "the anonymous caller can delete its own image" "$(printf '%s' "$DEL" | grep -q '"ok":true' && echo 1 || echo 0)"
 
-rm -f "$COOKIE_JAR" "$ANON_JAR"
+echo
+echo "### 13. clean up the owner test image"
+if [[ "$KEY" == *-mopai-1-* ]]; then
+  DEL=$(curl -4 -sS -m 20 -b "$COOKIE_JAR" -X POST -H 'Content-Type: application/json' \
+    -d "{\"json\":{\"key\":\"$KEY\"}}" "$APP/api/trpc/storage.remove")
+  verdict "the owner can delete the test image" "$(printf '%s' "$DEL" | grep -q '"ok":true' && echo 1 || echo 0)"
+fi
+
 echo
 if [ "$FAILURES" -eq 0 ]; then
   echo "### done — all checks passed"

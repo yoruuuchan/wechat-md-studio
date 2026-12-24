@@ -2,15 +2,13 @@
 # End-to-end proof of the objective's image criterion:
 #   upload an image -> public /api/img/<key> -> 302 -> 200 image/png
 # Prints the public result and cleans up after itself.
-set -uo pipefail
+set -euo pipefail
 
 APP="http://127.0.0.1:3100"
 PUBLIC="https://wechat.yoru-and-akari.dev"
 ENV_FILE=/opt/mopai/app/.env
 
 ACCESS_KEY=$(sudo grep '^ACCESS_KEY=' "$ENV_FILE" | cut -d= -f2-)
-IMG_BASE=$(sudo grep '^IMG_BASE_URL=' "$ENV_FILE" | cut -d= -f2-)
-ADMIN_KEY=$(sudo grep '^IMG_ADMIN_KEY=' "$ENV_FILE" | cut -d= -f2-)
 
 JAR=$(mktemp)
 trap 'rm -f "$JAR"' EXIT
@@ -25,7 +23,7 @@ RESP=$(curl -4 -sS -m 30 -b "$JAR" -X POST -H 'Content-Type: application/json' \
   -d "{\"json\":{\"name\":\"final-check.png\",\"contentBase64\":\"$PNG\",\"contentType\":\"image/png\"}}" \
   "$APP/api/trpc/storage.upload")
 KEY=$(printf '%s' "$RESP" | python3 -c 'import sys,json; print(json.load(sys.stdin)["result"]["data"]["json"]["key"])')
-echo "  key = $KEY"
+[[ "$KEY" == *-mopai-1-* ]] || { echo "owner upload failed"; exit 1; }
 
 echo "== public fetch of the address that lands in copied HTML =="
 echo "  $PUBLIC/api/img/$KEY"
@@ -35,13 +33,12 @@ echo "  first response : $CODE (expect 302)"
 echo "  after redirect : $FINAL (expect 200 image/png 70B)"
 
 echo "== cleanup =="
-curl -4 -sS -m 20 -o /dev/null -w "  worker delete -> %{http_code}\n" -X DELETE \
-  -H "X-Admin-Key: $ADMIN_KEY" \
-  "$IMG_BASE/api/upload?key=$(python3 -c "import urllib.parse,sys; print(urllib.parse.quote(sys.argv[1]))" "$KEY")"
-sudo -u mopai node -e '
-const { DatabaseSync } = require("node:sqlite");
-const db = new DatabaseSync("/opt/mopai/app/data/mopai.db");
-db.prepare("delete from files where key = ?").run(process.argv[1]);
-console.log("  ledger rows remaining:", db.prepare("select count(*) c from files").get().c);
-' "$KEY"
-curl -4 -sS -m 20 -o /dev/null -w "  after delete -> %{http_code} (expect 404)\n" "$PUBLIC/api/img/$KEY"
+# The normal deletion path removes the ledger row only after the host confirms
+# deletion. Never drop a row by hand if the storage API is unavailable.
+curl -4 -sS -m 30 -b "$JAR" -X POST -H 'Content-Type: application/json' \
+  -d "{\"json\":{\"key\":\"$KEY\"}}" "$APP/api/trpc/storage.remove" \
+  | python3 -c 'import sys,json; assert json.load(sys.stdin)["result"]["data"]["json"]["ok"] is True'
+# /api/img always redirects, even after deletion. Follow it to check the object.
+AFTER=$(curl -4 -sS -L -m 20 -o /dev/null -w '%{http_code}' "$PUBLIC/api/img/$KEY")
+echo "  after delete -> $AFTER (expect 404)"
+[[ "$CODE" == 302 && "$FINAL" == "200 image/png "* && "$AFTER" == 404 ]]
