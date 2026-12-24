@@ -198,22 +198,28 @@ try {
   const detailsText = await bodyText(`document.querySelector('[data-save-details]')`)
   check('details name the local save location (this browser)', detailsText.includes('本机已保存') && detailsText.includes('保存在这个浏览器中'), detailsText.slice(0, 120))
   const guestBlock = await evaluate(`(() => { const el=document.querySelector('[data-guest-local-guide]'); return el ? el.innerText : null })()`)
-  check('a dedicated guest block explains what switching browsers / clearing site data does', typeof guestBlock === 'string' && guestBlock.includes('换浏览器') && guestBlock.includes('清站点数据') && guestBlock.includes('无痕'), guestBlock)
+  check('a dedicated guest block explains what switching browsers / clearing site data does', typeof guestBlock === 'string' && guestBlock.includes('换浏览器') && guestBlock.includes('清除站点数据') && guestBlock.includes('无痕'), guestBlock)
   check('the guest block explicitly says the cloud drafts box is not open for sign-ups', guestBlock.includes('不开放注册'), guestBlock)
   await screenshot('guest-save-details-zh-light.png')
   const mdBtn = await evaluate(`(() => { const el=document.querySelector('[data-save-export]'); return el ? el.innerText : null })()`)
   const bundleBtn = await evaluate(`(() => { const el=document.querySelector('[data-save-export-bundle]'); return el ? el.innerText : null })()`)
-  check('two distinct backup buttons are visible in the popover', mdBtn === '下载 Markdown' && bundleBtn === '下载整包备份', { mdBtn, bundleBtn })
-  const ownerSignInBtn = await evaluate(`(() => { const el=[...document.querySelectorAll('[data-save-details] button')].find(b=>b.textContent.trim()==='站长登录'); return el ? el.innerText : null })()`)
-  check('the popover sign-in button is renamed to "owner sign-in"', ownerSignInBtn === '站长登录', ownerSignInBtn)
+  check('two distinct backup buttons are visible in the popover', mdBtn === '下载 Markdown' && bundleBtn === '全部文字备份', { mdBtn, bundleBtn })
+  const packages = await evaluate("['[data-save-reed]', '[data-save-reed-all]'].every(s => document.querySelector(s)?.innerText.includes('.reed'))")
+  check('the popover offers both portable backups without requiring owner sign-in', packages && await evaluate("!document.querySelector('[data-save-draft]')"))
   await closeDetails()
 
-  // ---- 2. TopBar sign-in entry keeps its place but is accurately named ----
-  const topbarBtns = await evaluate(`[...document.querySelectorAll('header button')].map(b=>b.innerText.trim()).filter(Boolean)`)
-  check('the top-bar sign-in entry reads "owner sign-in", not a generic "sign in"', topbarBtns.includes('站长登录') && !topbarBtns.includes('登录') && !topbarBtns.includes('Sign in'), topbarBtns)
-  const topbarTitle = await evaluate(`(() => { const el=[...document.querySelectorAll('header button')].find(b=>b.innerText.trim()==='站长登录'); return el ? el.title : null })()`)
-  check('the top-bar tooltip repeats the "not open for sign-ups" wording', typeof topbarTitle === 'string' && topbarTitle.includes('不开放注册'), topbarTitle)
+  const openMore = async () => {
+    await click("document.querySelector('[data-topbar-more]')")
+    await waitFor("!!document.querySelector('[role=menu]')", 'open the More menu')
+    await sleep(280)
+  }
+  await openMore()
+  check('the owner can still sign in through More', await evaluate("document.querySelector('[data-more-item=login]')?.innerText === '站长登录'"))
+  check('guests are not shown a private cloud drafts action', await evaluate("!document.querySelector('[data-more-item=drafts]')"))
   await screenshot('guest-topbar-zh-light.png')
+  await call('Input.dispatchKeyEvent', { type: 'keyDown', key: 'Escape', code: 'Escape', windowsVirtualKeyCode: 27, nativeVirtualKeyCode: 27 })
+  await call('Input.dispatchKeyEvent', { type: 'keyUp', key: 'Escape', code: 'Escape', windowsVirtualKeyCode: 27, nativeVirtualKeyCode: 27 })
+  await sleep(300)
 
   // ---- 3. The Markdown download button only claims success after a real download ----
   await openDetails()
@@ -260,18 +266,17 @@ try {
   await call('Page.navigate', { url: origin })
   await ready()
   const enTrigger = await evaluate(`(() => { const el=document.querySelector('[data-save-status]'); return { cloud: el.dataset.cloudState, text: el.innerText } })()`)
-  check('the guest save trigger reads "Cloud: signed out" in English', enTrigger.text.includes('Cloud: signed out') || enTrigger.text.includes('Cloud'), enTrigger)
+  check('the English guest trigger spells out local-only storage', enTrigger.cloud === 'signed-out' && enTrigger.text.includes('This browser only'), enTrigger)
   await openDetails()
   const enDetails = await bodyText(`document.querySelector('[data-save-details]')`)
   check('English details name the local save location', enDetails.includes('Saved locally') && enDetails.includes('stored in this browser'), enDetails.slice(0, 160))
   const enGuestBlock = await evaluate(`(() => { const el=document.querySelector('[data-guest-local-guide]'); return el ? el.innerText : null })()`)
-  check('English guest block warns about switching browsers / clearing site data / private windows', typeof enGuestBlock === 'string' && enGuestBlock.includes('Switching browsers') && enGuestBlock.includes('clearing site data') && enGuestBlock.includes('private window'), enGuestBlock)
+  check('English guest block warns about switching browsers / clearing site data / private windows', typeof enGuestBlock === 'string' && enGuestBlock.includes('Switching browsers') && enGuestBlock.includes('Clearing site data') && enGuestBlock.includes('private window'), enGuestBlock)
   check('English guest block says the drafts box is not open for sign-ups', enGuestBlock.includes('not open for sign-ups'), enGuestBlock)
   const enMdBtn = await evaluate(`(() => { const el=document.querySelector('[data-save-export]'); return el ? el.innerText : null })()`)
   const enBundleBtn = await evaluate(`(() => { const el=document.querySelector('[data-save-export-bundle]'); return el ? el.innerText : null })()`)
-  check('English backup buttons are named for the action', enMdBtn === 'Download Markdown' && enBundleBtn === 'Download full backup', { enMdBtn, enBundleBtn })
-  const enOwnerBtn = await evaluate(`(() => { const el=[...document.querySelectorAll('[data-save-details] button')].find(b=>b.textContent.trim()==='Owner sign-in'); return el ? el.innerText : null })()`)
-  check('English sign-in button reads "Owner sign-in"', enOwnerBtn === 'Owner sign-in', enOwnerBtn)
+  check('English backup buttons are named for the action', enMdBtn === 'Download Markdown' && enBundleBtn === 'Back up text only', { enMdBtn, enBundleBtn })
+  check('the English popover offers portable backup', await evaluate("document.querySelector('[data-save-reed-all]')?.textContent.includes('.reed')"))
   await screenshot('guest-save-details-en-light.png')
   await closeDetails()
 
@@ -312,6 +317,10 @@ try {
       text: el.innerText,
     }
   })()`)
+  check('both guest save labels fit without ellipses at 390px', await evaluate(`(() => {
+    const labels = [...document.querySelectorAll('[data-save-status] span')]
+    return labels.length === 2 && labels.every(el => el.clientWidth > 0 && el.scrollWidth <= el.clientWidth)
+  })()`))
   check('the save-details popover does not overflow at 390px', narrow.popoverOverflowX <= 0, `popoverOverflowX=${narrow.popoverOverflowX}`)
   check('the page does not scroll sideways at 390px', narrow.bodyOverflowX <= 0, `bodyOverflowX=${narrow.bodyOverflowX}`)
   // U03 moved account actions into the narrow "more" menu, so the owner label is
@@ -326,20 +335,16 @@ try {
   // ---- 8. Owner sign-in, deep link, sign-out keep working ----
   await call('Page.navigate', { url: origin })
   await ready()
-  await click(`[...document.querySelectorAll('header button')].find(b=>b.innerText.trim()==='站长登录')`)
+  await openMore()
+  await keyboardActivate("document.querySelector('[data-more-item=login]')")
   await waitFor(`location.pathname==='/login'`, 'navigates to /login')
   await waitFor(`!!document.querySelector('input[type=password]')`, 'login form mounted', 15_000)
   await evaluate(`(() => { const input=document.querySelector('input[type=password]'); Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set.call(input,${JSON.stringify(key)}); input.dispatchEvent(new Event('input',{bubbles:true})); return true })()`)
   await click(`document.querySelector('form button[type=submit]')`)
   await waitFor(`!location.pathname.startsWith('/login')`, 'logged in', 15_000)
   await ready()
-  // Signed in, the bar shows the account name and the sign-out wording sits in
-  // that account menu; the guest-only "站长登录" entry must be gone.
-  const ownerTrigger = await evaluate(`(() => { const el=[...document.querySelectorAll('header button')].find(b=>b.innerText.includes('Yoru')); return el ? el.innerText : null })()`)
-  const guestEntryGone = await evaluate(`![...document.querySelectorAll('header button')].some(b=>b.innerText.trim()==='站长登录')`)
-  check('after signing in the guest sign-in entry is replaced by the account menu', typeof ownerTrigger === 'string' && ownerTrigger.includes('Yoru') && guestEntryGone, JSON.stringify({ ownerTrigger, guestEntryGone }))
-  await click(`[...document.querySelectorAll('header button')].find(b=>b.innerText.includes('Yoru'))`)
-  await waitFor(`!!document.querySelector('[role=menu]')`, 'owner account menu', 15_000)
+  await openMore()
+  check('More switches to owner drafts and sign out after login', await evaluate("!!document.querySelector('[data-more-item=drafts]') && !!document.querySelector('[data-more-item=logout]') && !document.querySelector('[data-more-item=login]')"))
   const menuText = await evaluate(`document.querySelector('[role=menu]')?.innerText || ''`)
   check('the account menu keeps the accurate "sign out of owner account" wording', menuText.includes('退出站长登录'), menuText)
   // A deep link into a specific article still works when signed in.
@@ -352,14 +357,14 @@ try {
   await screenshot('owner-signed-in-zh-light.png')
   // Signing out redirects to /login (useAuth's default redirect path), so the
   // header entry is checked after a fresh visit to the editor.
-  await click(`[...document.querySelectorAll('header button')].find(b=>b.innerText.includes('Yoru'))`)
-  await waitFor(`!!document.querySelector('[role=menu]')`, 'owner account menu reopened', 15_000)
-  await click(`[...document.querySelectorAll('[role=menuitem]')].find(el=>el.textContent.includes('退出站长登录'))`)
+  await openMore()
+  await keyboardActivate("document.querySelector('[data-more-item=logout]')")
   await waitFor(`location.pathname==='/login'`, 'sign out returns to the login page', 15_000)
   check('signing out drops the owner session and returns to the login page', true)
   await call('Page.navigate', { url: origin })
   await ready()
-  await waitFor(`[...document.querySelectorAll('header button')].some(b=>b.innerText.trim()==='站长登录')`, 'guest entry restored', 15_000)
+  await openMore()
+  await waitFor("!!document.querySelector('[data-more-item=login]')", 'guest entry restored', 15_000)
   check('after signing out the editor offers the owner-only sign-in entry again', true)
 
   // ---- 9. AI writing prompt and the anonymous single-document MCP are untouched ----
@@ -403,7 +408,8 @@ try {
   if (ws) { try { ws.close() } catch { /* already closed */ } }
   await stop(app)
   await stop(chrome)
-  await stop(worker)
+  worker.closeAllConnections()
+  await new Promise(resolve => worker.close(resolve))
 }
 
 const failed = checks.filter((c) => !c.passed)

@@ -302,8 +302,8 @@ try {
   const openSwitcher = async () => {
     await sleep(600)
     for (let attempt = 0; attempt < 3; attempt++) {
-      await ev(`document.querySelector('[title="切换稿件"]')?.focus()`)
-      await send('Input.dispatchKeyEvent', { type: 'keyDown', key: 'Enter', code: 'Enter', windowsVirtualKeyCode: 13, nativeVirtualKeyCode: 13 }, sessionId)
+      await ev(`document.querySelector('[data-library-trigger]')?.focus()`)
+      await send('Input.dispatchKeyEvent', { type: 'keyDown', key: 'Enter', code: 'Enter', windowsVirtualKeyCode: 13, nativeVirtualKeyCode: 13, text: '\r' }, sessionId)
       await send('Input.dispatchKeyEvent', { type: 'keyUp', key: 'Enter', code: 'Enter' }, sessionId)
       try {
         await waitFor(`document.querySelector('[data-library]') !== null`, 1800, 'the switcher menu')
@@ -336,7 +336,7 @@ try {
         await sleep(300)
         continue
       }
-      await send('Input.dispatchKeyEvent', { type: 'keyDown', key: 'Enter', code: 'Enter', windowsVirtualKeyCode: 13, nativeVirtualKeyCode: 13 }, sessionId)
+      await send('Input.dispatchKeyEvent', { type: 'keyDown', key: 'Enter', code: 'Enter', windowsVirtualKeyCode: 13, nativeVirtualKeyCode: 13, text: '\r' }, sessionId)
       await send('Input.dispatchKeyEvent', { type: 'keyUp', key: 'Enter', code: 'Enter' }, sessionId)
       await sleep(800)
       const active = await ev(`document.querySelector('input[placeholder="未命名稿件"]')?.value ?? null`)
@@ -426,11 +426,7 @@ try {
 
   // ================= bodies on demand =================
   console.log('\n=== opening a cloud article fetches its body on demand ===')
-  await openSwitcher()
-  await clickElement(
-    `[...document.querySelectorAll('[data-library-open]')].find(e => e.textContent.includes('云端稿 B'))`,
-    '云端稿 B in the switcher',
-  )
+  await selectArticle('云端稿 B')
   const cloudShown = await waitFor(`(() => {
     const t = window.__mopaiCodemirror ? window.__mopaiCodemirror.state.doc.toString() : ''
     return t.includes(${JSON.stringify(CLOUD_TEXT)}) ? t : null

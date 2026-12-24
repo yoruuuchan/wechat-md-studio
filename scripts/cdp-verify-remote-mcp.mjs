@@ -170,7 +170,7 @@ try {
   await waitFor(`window.__mopaiCodemirror.state.doc.toString() === ${JSON.stringify(initial)}`, 'initial browser input')
   await sleep(400)
   await click(select('[data-open-ai-writing]'))
-  await waitFor(`!document.querySelector('[data-ai-copy="skill"]')?.disabled`, 'full Skill fetched')
+  await waitFor(`document.querySelector('[data-ai-copy="skill"]')?.disabled === false`, 'full Skill fetched')
   check('writing prompt is readable without a collapsed input', await ev(`document.querySelector('textarea[aria-label="写作提示词"]').getBoundingClientRect().height >= 180`))
   for (const [type, expected] of [['prompt', 'https://wechat.yoru-and-akari.dev/skill.md'], ['url', 'https://wechat.yoru-and-akari.dev/skill.md'], ['skill', skill]]) {
     await click(select(`[data-ai-copy="${type}"]`))

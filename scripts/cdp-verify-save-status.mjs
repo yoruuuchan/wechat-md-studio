@@ -211,7 +211,7 @@ try {
   const rename = (name) => evaluate(`(() => { const input=document.querySelector('header input'); Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set.call(input,${JSON.stringify(name)}); input.dispatchEvent(new Event('input',{bubbles:true})); return true })()`)
   const switchArticle = async (name, id) => {
     await closeDetails()
-    await keyboardActivate(`document.querySelector('[title="切换稿件"]')`)
+    await keyboardActivate(`document.querySelector('[data-library-trigger]')`)
     await waitFor(`!!document.querySelector('[data-library]')`, 'article switcher')
     await keyboardActivate(`[...document.querySelectorAll('[data-library-open]')].find(el=>el.textContent.startsWith(${JSON.stringify(name)}))`)
     await waitFor(`document.querySelector('[data-save-status]')?.dataset.saveDoc===${JSON.stringify(id)}`, 'selected article')
@@ -265,7 +265,7 @@ try {
   check('guest article is locally committed without claiming a cloud save', initial?.content === first.content && initial.storedAt > first.updatedAt, await status())
   await openDetails()
   check('details show the time proved by the stored record', await evaluate(`document.querySelector('[data-save-details] time')?.dateTime`) === new Date(initial.storedAt).toISOString())
-  check('keyboard opens meaningful status details and a polite announcement exists', await evaluate(`document.querySelector('[data-save-details]').innerText.includes('当前标题和正文') && !!document.querySelector('[role=status][aria-live=polite]')`))
+  check('keyboard opens meaningful status details and a polite announcement exists', await evaluate(`document.querySelector('[data-save-details]').innerText.includes('当前标题、正文和排版') && !!document.querySelector('[role=status][aria-live=polite]')`))
   await screenshot('local-saved-light-zh.png')
   await closeDetails()
 
@@ -301,11 +301,11 @@ try {
   check('typing queued after the first save remains visible and durable', (await stored(first.id)).content.includes('TYPED_AFTER_REQUEST') && await evaluate(`window.__mopaiCodemirror.state.doc.toString().includes('TYPED_AFTER_REQUEST')`))
   await evaluate(`Object.defineProperty(IDBTransaction.prototype,'oncomplete',window.__u01Complete);true`)
 
-  await keyboardActivate(`document.querySelector('[title="切换稿件"]')`)
+  await keyboardActivate(`document.querySelector('[data-library-trigger]')`)
   await waitFor(`!!document.querySelector('[data-library]')`, 'delete switcher')
-  await click(`[...document.querySelectorAll('[data-library-open]')].find(el=>el.textContent.startsWith('U01 A')).closest('li').querySelector('[data-library-actions]')`)
+  await keyboardActivate(`[...document.querySelectorAll('[data-library-open]')].find(el=>el.textContent.startsWith('U01 A')).closest('li').querySelector('[data-library-actions]')`)
   await waitFor(`!!document.querySelector('[data-library-delete]')`, 'article actions')
-  await click(`document.querySelector('[data-library-delete]')`)
+  await keyboardActivate(`document.querySelector('[data-library-delete]')`)
   await keypress('Escape')
   await waitFor(`[...document.querySelectorAll('[data-sonner-toast] button')].some(button=>button.textContent==='撤销')`, 'undo action')
   await keyboardActivate(`[...document.querySelectorAll('[data-sonner-toast] button')].find(button=>button.textContent==='撤销')`)
@@ -472,7 +472,7 @@ try {
   // The single "Export backup" action became two explicit ones (Markdown and
   // full backup) so a guest can tell what each download contains; assert both
   // translated labels rather than the retired wording.
-  check('English save details contain translated states and actions', await evaluate(`document.querySelector('[data-save-details]').innerText.includes('Saved locally')&&document.querySelector('[data-save-details]').innerText.includes('Download Markdown')&&document.querySelector('[data-save-details]').innerText.includes('Download full backup')`))
+  check('English save details contain translated states and actions', await evaluate(`document.querySelector('[data-save-details]').innerText.includes('Saved locally')&&document.querySelector('[data-save-details]').innerText.includes('Download Markdown')&&document.querySelector('[data-save-details]').innerText.includes('Back up all articles')&&document.querySelector('[data-save-details]').innerText.includes('Back up text only')`))
   await screenshot('save-details-light-en.png')
   await closeDetails()
   await evaluate(`document.querySelector('button[title="Dark"]').click()`)
@@ -484,6 +484,13 @@ try {
   await call('Emulation.setDeviceMetricsOverride', { width: 390, height: 844, deviceScaleFactor: 1, mobile: true })
   await openDetails()
   const bounds = await evaluate(`(()=>{const r=document.querySelector('[data-save-details]').getBoundingClientRect();return {left:r.left,right:r.right,width:innerWidth}})()`)
+  check('the compact save control fits beside quick save and names both states', await evaluate(`(() => {
+    const button = document.querySelector('[data-save-status]')
+    const icon = button.querySelector('svg')
+    const quick = document.querySelector('[data-save-draft-quick]')
+    return icon && quick && button.clientWidth >= 24 && icon.getBoundingClientRect().right <= quick.getBoundingClientRect().left
+      && button.getAttribute('aria-label').includes('Saved locally') && button.title.length > 0
+  })()`))
   check('status details stay within a narrow viewport', bounds.left >= 0 && bounds.right <= bounds.width + 1, bounds)
   await screenshot('save-details-narrow.png')
   await closeDetails()

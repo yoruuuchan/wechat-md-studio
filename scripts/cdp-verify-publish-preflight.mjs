@@ -56,7 +56,7 @@ await freePort(cdpPort)
 await freePort(workerPort)
 
 // ---------- mock image host: it can be told to fail, on purpose ----------
-const objects = new Map([['known-key', { body: Buffer.from('stored image bytes'), type: 'image/webp' }]])
+const objects = new Map([['known-key', { body: Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=', 'base64'), type: 'image/png' }]])
 let failUploads = false
 let failFetch = false
 let uploadAttempts = 0
@@ -280,7 +280,7 @@ try {
   })()`)
   const activeDocId = () => evaluate(`localStorage.getItem('mopai.active.v1')`)
   const menuItem = (label) => evaluate(`(() => {
-    const item = [...document.querySelectorAll('[role=menuitem]')].find((i) => i.textContent.includes(${JSON.stringify(label)}))
+    const item = [...document.querySelectorAll('[data-library-open]')].find((i) => i.textContent.includes(${JSON.stringify(label)}))
     if (!item) return 'missing'
     item.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true }))
     item.dispatchEvent(new PointerEvent('pointerup', { bubbles: true }))
@@ -296,7 +296,7 @@ try {
   })()`)
   /** Switch to one of the seeded articles by name. */
   const openDoc = async (name) => {
-    const opened = await openMenu(`(() => { const input = document.querySelector('header input'); return input && input.parentElement ? input.parentElement.querySelector('button') : null })()`)
+    const opened = await openMenu(`document.querySelector('[data-library-trigger]')`)
     await sleep(500)
     const picked = await menuItem(name)
     await sleep(800)
@@ -412,7 +412,7 @@ try {
   await resetSinks()
   await clickCopy()
   const beforeSwitch = await copyFeedback()
-  const openedSwitch = await openMenu(`document.querySelector('header input')?.parentElement?.querySelector('button')`)
+  const openedSwitch = await openMenu(`document.querySelector('[data-library-trigger]')`)
   await sleep(250)
   const pickedSwitch = await menuItem('U02 hosted')
   await sleep(250)
@@ -555,8 +555,11 @@ try {
   await sleep(800)
   await resetSinks()
   const hostedClick = await clickCopy()
-  check('an image host error on our own object is not reported as a broken article', hostedClick === 'copied', hostedClick)
-  check('the copy still carries the reference it always did', Boolean((await copies())[0]?.html?.includes('/img/known-key')), `${String((await copies())[0]?.html ?? '').length}B`)
+  const unavailable = await waitForPanel('unreachable hosted image')
+  check('an observed image failure blocks publishing and points at its slot',
+    hostedClick.startsWith('panel:') && unavailable.items.includes('image-failed') && unavailable.jumpCodes.includes('image-failed'), unavailable.items)
+  check('the failing URL never enters the clipboard', (await copies()).length === 0 && (await preflightGo()) === 'missing')
+  await closePreflight()
   failFetch = false
   failUploads = true
   check('switched to the scratch article for the failed upload', (await openDoc('U02 scratch')) === 'ok/ok')
