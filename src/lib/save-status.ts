@@ -1,3 +1,4 @@
+import { sameLayout } from '@contracts/article-layout'
 import type { DocRecord } from './store'
 
 export type SavedVersion = Pick<DocRecord, 'name' | 'content' | 'layout'>
@@ -14,7 +15,7 @@ export interface ArticleSaveStatus {
 }
 
 export function sameSavedVersion(a: SavedVersion | undefined, b: SavedVersion): boolean {
-  return a?.name === b.name && a.content === b.content && JSON.stringify(a.layout ?? null) === JSON.stringify(b.layout ?? null)
+  return a?.name === b.name && a.content === b.content && sameLayout(a.layout, b.layout)
 }
 
 /**

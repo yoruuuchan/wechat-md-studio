@@ -1,4 +1,4 @@
-import { articleLayoutSchema } from "../contracts/article-layout";
+import { articleLayoutSchema, sameLayout } from "../contracts/article-layout";
 import { z } from "zod";
 import { and, desc, eq, inArray, isNotNull, isNull, sql } from "drizzle-orm";
 import { createRouter, authedQuery } from "./middleware";
@@ -192,7 +192,7 @@ export const docsRouter = createRouter({
     const layout = input.layout ?? existing?.layout ?? null;
     const nextHash = documentHash(input.name, input.content, layout);
     const sameDocument = existing.name === input.name && existing.content === input.content &&
-      JSON.stringify(existing.layout ?? null) === JSON.stringify(layout);
+      sameLayout(existing.layout, layout);
     // Identical document data is an idempotent re-save — no lock to check, and
     // it upgrades a legacy content-only hash. Any actual edit needs its base.
     if (!sameDocument && input.baseHash !== currentHash) {
@@ -248,7 +248,7 @@ export const docsRouter = createRouter({
 
     const currentHash = existing.hash ?? documentHash(existing.name, existing.content, existing.layout);
     const sameDocument = existing.name === input.name && existing.content === input.content &&
-      JSON.stringify(existing.layout ?? null) === JSON.stringify(layout);
+      sameLayout(existing.layout, layout);
     if (!sameDocument && input.baseHash !== currentHash) {
       return { ok: false as const, conflict: true as const, current: conflictPayload(existing, currentHash) };
     }
@@ -525,7 +525,7 @@ async function applyCheckedEdit(
   if (
     fresh.name === patch.name &&
     fresh.content === patch.content &&
-    JSON.stringify(fresh.layout ?? null) === JSON.stringify(patch.layout ?? null)
+    sameLayout(fresh.layout, patch.layout)
   ) {
     if (freshHash !== nextHash) {
       await swapOwnedDoc(ownerId, id, freshHash, { hash: nextHash });

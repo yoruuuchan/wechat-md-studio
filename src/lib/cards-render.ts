@@ -1,3 +1,4 @@
+import { previewOnlyHtml } from './reed-preview'
 // Adapted from https://github.com/woodti/mopai (MIT); see LICENSES/woodti-mopai-LICENSE.txt.
 import type { Doc, InlineSeg, ListBlock, SignatureConfig } from './types'
 import type { DiagramResolver, ImageResolver, MathResolver } from './render'
@@ -68,7 +69,7 @@ export function renderCardArticle(doc: Doc, options: {
   // attributes are presentation-only and do not affect the parsed docs.
   let headingNumber = 0
   let subheadingNumber = 0
-  root.innerHTML = doc.blocks.map((block) => {
+  root.innerHTML = previewOnlyHtml(doc.blocks.map((block) => {
     switch (block.type) {
       case 'paragraph': return `<p>${inline(block.segs)}</p>`
       case 'heading': {
@@ -105,6 +106,6 @@ export function renderCardArticle(doc: Doc, options: {
       case 'signature': return `<p class="xhs-signature">${Object.values(options.sig).filter(Boolean).map(esc).join(' · ')}</p>`
       case 'hr': return lines[block.line]?.trim() === '---' ? '<hr data-card-break>' : '<hr>'
     }
-  }).join('')
+  }).join(''))
   return root
 }

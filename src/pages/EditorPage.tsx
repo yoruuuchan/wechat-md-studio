@@ -1,3 +1,4 @@
+import { sameLayout } from '@contracts/article-layout'
 import { ReedError, isReedImageUnavailable, readReedImage, saveReedImage, isReedLocal } from '@/lib/reed-assets'
 import { showPackageReceipt } from '@/lib/reed-receipt'
 import { keepParagraphs } from '@/lib/plain-paste'
@@ -29,7 +30,8 @@ import {
   type DiagramCache,
 } from '@/lib/diagram'
 import { renderDiagramPng } from '@/lib/diagram-raster'
-import { parseMarkdown } from '@/lib/parse'
+import { parseMarkdown, readDocMeta } from '@/lib/parse'
+import { writeArticleInfo } from '@/lib/article-info'
 import {
   applyBrush,
   blockAtLine,
@@ -366,7 +368,7 @@ export default function EditorPage() {
       if (doc.id !== activeId || doc.contentLoaded === false) return doc
       const old = doc.layout ?? legacyLayout
       const next = fn(old)
-      return JSON.stringify(old) === JSON.stringify(next) ? doc : updateArticle(doc, { layout: next })
+      return sameLayout(old, next) ? doc : updateArticle(doc, { layout: next })
     }))
   }, [activeId, contentReadable, legacyLayout, setDocs])
   const articlePicks = useMemo(() => ({
@@ -506,7 +508,8 @@ export default function EditorPage() {
   // during an asynchronous image export or while the dialog is still open.
   const publishVersion = useRef(0)
   useLayoutEffect(() => {
-    return () => { publishVersion.current++ }
+    const version = publishVersion.current
+    return () => { publishVersion.current = version + 1 }
   }, [activeId, activeDoc?.content, activeDoc?.contentLoaded, activeDoc?.name, previewMode, motionOpen, theme.id,
     layout.sig.layout, layout.sig.proof, layout.sig.review, layout.picks, cardOptions.ratio, cardOptions.template, cardOptions.background,
     longOptions.template, longOptions.variant, longOptions.width, longOptions.format, urlsShown])
@@ -1406,7 +1409,7 @@ export default function EditorPage() {
       })()
     }, 1200)
     return () => window.clearTimeout(timer)
-  }, [parsed, diagramRefs, diagramRevision, layout.manualDiagrams])
+  }, [parsed, diagramRefs, diagramRevision, layout.manualDiagrams, t])
 
   /**
    * Tell the owner their previous upload is now unreferenced.
@@ -2190,8 +2193,22 @@ export default function EditorPage() {
       onLongTemplateDeleted={(template) => setLongOptions((current) =>
         current.template === template ? DEFAULT_LONG_OPTIONS : current)}
       materials={materials}
-      titles={parsed.meta.titles}
-      cover={parsed.meta.cover}
+      meta={parsed.meta}
+      infoDisabled={!contentReadable}
+      onSaveInfo={(base, next) => {
+        const editor = editorRef.current
+        const state = editor?.getState()
+        if (!contentReadable || !editor || !state) return false
+        if (JSON.stringify(readDocMeta(state.text)) !== JSON.stringify(base)) {
+          toast.warning(t('info.changed'))
+          return false
+        }
+        const doc = writeArticleInfo(state.text, next)
+        const offset = doc.length - state.text.length
+        const move = (position: number) => Math.max(0, Math.min(doc.length, position + offset))
+        editor.applyEdit({ doc, from: move(state.from), to: move(state.to) })
+        return true
+      }}
       sig={layout.sig}
       onSig={(sig) => changeLayout(old => ({ ...old, sig }))}
       onDefaultLayout={() => {

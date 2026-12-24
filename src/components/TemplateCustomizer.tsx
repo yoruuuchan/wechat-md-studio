@@ -106,6 +106,7 @@ export default function TemplateCustomizer(props: Props) {
   const [defaults, setDefaults] = useState<Record<string, string>>({})
   const [drafts, setDrafts] = useState<Record<string, string>>({})
   const commitTimer = useRef<number | undefined>(undefined)
+  const pendingColor = useRef<(() => void) | null>(null)
   const fileRef = useRef<HTMLInputElement>(null)
   const uploadTarget = useRef<string | null>(null)
   const label = (name: string) => translateNames ? t(name as MsgKey) : name
@@ -126,7 +127,13 @@ export default function TemplateCustomizer(props: Props) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [kind, template, props.renderId, props.templateSource, variant, props.dark, slots])
 
-  useEffect(() => () => window.clearTimeout(commitTimer.current), [])
+  // A tab switch must not drop the last drag step or apply it to the
+  // article selected afterwards. Each pending callback owns its original id.
+  useEffect(() => () => {
+    window.clearTimeout(commitTimer.current)
+    pendingColor.current?.()
+    pendingColor.current = null
+  }, [template, variant])
 
   if (!slots.colors.length && !slots.fonts.length) return null
 
@@ -139,8 +146,10 @@ export default function TemplateCustomizer(props: Props) {
     const value = withAlpha(hex, base?.alpha ?? 1)
     setDrafts((current) => ({ ...current, [name]: value }))
     window.clearTimeout(commitTimer.current)
+    pendingColor.current = () => updateTemplateCustomStore((current) => setCustomColor(current, template, variant, name, value))
     commitTimer.current = window.setTimeout(() => {
-      updateTemplateCustomStore((current) => setCustomColor(current, template, variant, name, value))
+      pendingColor.current?.()
+      pendingColor.current = null
       setDrafts((current) => {
         const next = { ...current }
         delete next[name]

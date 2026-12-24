@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
+import { CircleAlert, CloudCheck, HardDrive, RefreshCw } from 'lucide-react'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { useI18n } from '@/hooks/useI18n'
 import type { ArticleSaveStatus } from '@/lib/save-status'
@@ -77,6 +78,11 @@ export function SaveStatus(p: Props) {
   const time = status.localSavedAt === null ? null : new Intl.DateTimeFormat(locale, {
     hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: false,
   }).format(status.localSavedAt)
+  const iconOnly = p.compact && p.signedIn
+  const busy = status.local === 'loading' || status.local === 'saving' || ['pending', 'loading', 'saving'].includes(status.cloud)
+  const StatusIcon = urgent ? CircleAlert : busy ? RefreshCw : status.cloud === 'synced' ? CloudCheck : HardDrive
+  const localText = p.compact ? t(`saveStatus.short.${status.local}`) : localLabel
+  const cloudText = p.compact && status.cloud === 'signed-out' ? t('saveStatus.short.localOnly') : cloudLabel
   const localColor = status.local === 'error' ? 'var(--error-500)' : status.local === 'saved' ? 'var(--success-500)' : 'var(--ink-3)'
   const cloudColor = status.cloud === 'error' || status.cloud === 'conflict'
     ? 'var(--error-500)' : status.cloud === 'synced' ? 'var(--success-500)' : 'var(--ink-3)'
@@ -104,11 +110,20 @@ export function SaveStatus(p: Props) {
           data-cloud-state={status.cloud}
           data-save-doc={status.id}
           className={`min-w-0 rounded-lg px-1.5 py-1 text-left text-[10px] leading-4 transition-colors hover:bg-line-1 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-600 ${p.compact ? 'w-full max-w-full' : 'max-w-full'}`}
-          title={t('saveStatus.details')}
+          title={iconOnly ? spoken : t('saveStatus.details')}
           aria-label={`${t('saveStatus.open', { name: p.docName, local: localLabel, cloud: cloudLabel })}${status.recovery ? ` · ${recoveryLabel}` : ''}`}
         >
-          <span className="block truncate tabular-nums" style={{ color: localColor }}>{localLabel}{time ? ` · ${time}` : ''}</span>
-          <span className="block truncate" style={{ color: cloudColor }}>{cloudLabel}{status.recovery ? ` · ${t('saveStatus.recovery.short')}` : ''}</span>
+          {iconOnly ? (
+            <StatusIcon
+              aria-hidden="true" size={16} className="mx-auto my-1"
+              style={{ color: urgent ? 'var(--error-500)' : busy ? 'var(--ink-3)' : localColor }}
+            />
+          ) : (
+            <>
+              <span className="block truncate tabular-nums" style={{ color: localColor }}>{localText}{time && !p.compact ? ` · ${time}` : ''}</span>
+              <span className="block truncate" style={{ color: cloudColor }}>{cloudText}{status.recovery ? ` · ${t('saveStatus.recovery.short')}` : ''}</span>
+            </>
+          )}
         </button>
       </PopoverTrigger>
       {/* Announce state transitions, not a changing timestamp on every save. */}

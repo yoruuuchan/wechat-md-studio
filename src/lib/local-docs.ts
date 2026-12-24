@@ -1,3 +1,4 @@
+import { sameLayout } from '@contracts/article-layout'
 import type { BodyRecord, BodyTransaction } from './body-store'
 import type { DocRecord } from './store'
 
@@ -54,7 +55,8 @@ export function localDocValue(doc: LocalDocRecord): DocRecord {
 }
 
 export function sameLocalDoc(a: LocalDocRecord, b: LocalDocRecord): boolean {
-  return JSON.stringify(localDocValue(a)) === JSON.stringify(localDocValue(b))
+  if (!sameLayout(a.layout, b.layout)) return false
+  return JSON.stringify(localDocValue(a)) === JSON.stringify(localDocValue({ ...b, layout: a.layout }))
 }
 
 /**
@@ -67,7 +69,7 @@ export function sameLocalDoc(a: LocalDocRecord, b: LocalDocRecord): boolean {
  * instead of the article. Only a different name or body is a competing version.
  */
 export function sameArticleText(a: LocalDocRecord, b: LocalDocRecord): boolean {
-  return a.name === b.name && a.content === b.content && JSON.stringify(a.layout) === JSON.stringify(b.layout)
+  return a.name === b.name && a.content === b.content && sameLayout(a.layout, b.layout)
 }
 
 /** Rebase only this page's later changes onto a completed earlier save. */

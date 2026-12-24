@@ -102,6 +102,18 @@ describe('the login merge', () => {
     expect(plan.notices).toEqual([])
   })
 
+  it('does not duplicate a clean cache when another device only changed the layout', async () => {
+    const original = createSampleDoc()
+    const baseHash = await documentHash(original.name, original.content, original.layout)
+    const hash = await documentHash(original.name, original.content, { ...original.layout!, themeId: 'different' })
+    const remote = await remoteDoc({ id: original.id, content: original.content, name: original.name, hash })
+    const plan = await planMerge({ local: [{ ...original, baseHash }], remote: [remote] })
+    expect(plan.docs).toHaveLength(1)
+    expect(plan.docs[0]).toMatchObject({ id: original.id, contentLoaded: false, baseHash: hash })
+    expect(plan.toArchive).toEqual([])
+    expect(plan.unsynced).toEqual([])
+  })
+
   it('re-homes a diverged local version instead of overwriting either side', async () => {
     const remote = await remoteDoc({ id: 'div', name: '重要稿', content: '云端改过的正文' })
     const local = localDoc({

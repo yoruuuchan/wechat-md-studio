@@ -1,3 +1,4 @@
+import { sameLayout } from '@contracts/article-layout'
 import { toast } from 'sonner'
 import { createDoc, type DocRecord } from './store'
 import { t } from './i18n'
@@ -13,7 +14,7 @@ export interface DocVersion extends Article {
 }
 
 export function sameVersion(a: Article, b: Article): boolean {
-  return a.content === b.content && (a.layout === b.layout || JSON.stringify(a.layout) === JSON.stringify(b.layout))
+  return a.content === b.content && sameLayout(a.layout, b.layout)
 }
 
 /** Copy only user-authored fields. In particular, never inherit a lease or sync base. */

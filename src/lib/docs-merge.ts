@@ -148,8 +148,8 @@ export async function planMerge(input: MergeInput): Promise<MergePlan> {
       continue
     }
 
-    const sameDocument = meta.hash !== null && (await documentHash(cached.name, cached.content, cached.layout)) === meta.hash
-    if (sameDocument) {
+    const localHash = meta.hash !== null ? await documentHash(cached.name, cached.content, cached.layout) : null
+    if (localHash && localHash === meta.hash) {
       // Same text on both sides — adopt the cache (no fetch needed) and take
       // the cloud's metadata as truth.
       remoteDocs.push({ ...cached, ...metaFields(meta), contentLoaded: true, bodyState: undefined, baseHash: meta.hash })
@@ -170,6 +170,13 @@ export async function planMerge(input: MergeInput): Promise<MergePlan> {
         baseHash: meta.hash,
       })
       unsynced.push(meta.id)
+      continue
+    }
+
+    if (localHash && localHash === cached.baseHash) {
+      // Only the other device changed this article. Fetch its body and layout
+      // on demand instead of archiving a redundant local conflict copy.
+      remoteDocs.push(stubOf(meta))
       continue
     }
 

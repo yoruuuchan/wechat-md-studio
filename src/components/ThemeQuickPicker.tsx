@@ -1,3 +1,4 @@
+import { previewOnlyHtml, watchReedPreview } from '@/lib/reed-preview'
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { Theme } from '@/lib/theme-kit'
 import { THEME_CATALOG, THEME_COUNT, catalogTheme } from '@/lib/theme-catalog'
@@ -60,6 +61,11 @@ const QuickTile = memo(function QuickTile({
   onRetry,
 }: QuickTileProps) {
   const { t } = useI18n()
+  const root = useRef<HTMLDivElement>(null)
+  const markup = useMemo(() => ({ __html: previewOnlyHtml(preview ?? '') }), [preview])
+  useEffect(() => {
+    if (root.current && markup.__html.includes('data-reed-local')) return watchReedPreview(root.current)
+  }, [markup])
   const state = preview ? 'rendered' : failed ? 'failed' : 'pending'
   return (
     <button
@@ -83,7 +89,8 @@ const QuickTile = memo(function QuickTile({
           <div
             className="pointer-events-none absolute left-0 top-0 origin-top-left"
             style={{ width: 677, transform: 'scale(0.19)' }}
-            dangerouslySetInnerHTML={{ __html: preview }}
+            ref={root}
+            dangerouslySetInnerHTML={markup}
           />
         ) : state === 'failed' ? (
           <span className="absolute inset-0 flex flex-col items-center justify-center gap-0.5 px-1 text-center text-[10px] leading-tight text-ink-3">

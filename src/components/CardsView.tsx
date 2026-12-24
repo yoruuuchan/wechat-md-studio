@@ -213,7 +213,7 @@ const CardsView = forwardRef<CardsViewHandle, Props>(function CardsView(
     const roots = nodes.filter((el): el is HTMLDivElement => Boolean(el))
     if (roots.length !== nodes.length || !roots.length) return null
     const failedImages = index === undefined ? result.failedImages : result.failedImages.filter((src) =>
-      Array.from(roots[0].querySelectorAll('img')).some((img) => img.src === src || img.getAttribute('src') === src))
+      Array.from(roots[0].querySelectorAll('img')).some((img) => img.src === src || img.getAttribute('src') === src || img.dataset.reedLocal === src))
     return { kind: index === undefined ? 'cards' : 'single', revision: result, roots, failedImages }
   }
 

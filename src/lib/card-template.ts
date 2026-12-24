@@ -1,3 +1,4 @@
+import { isReedLocal } from './reed-assets'
 /**
  * Runtime for uploaded card templates.
  *
@@ -518,7 +519,7 @@ export function renderLongTemplatePage(
         element.remove()
         continue
       }
-      element.setAttribute('src', ctx.coverSrc)
+      element.setAttribute(isReedLocal(ctx.coverSrc) ? 'data-reed-local' : 'src', ctx.coverSrc)
       element.setAttribute('alt', '')
       continue
     }

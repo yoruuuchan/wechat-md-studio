@@ -28,7 +28,7 @@ function blobDataUrl(blob: Blob): Promise<string> {
 export async function prepareCardImages(root: HTMLElement, signal: AbortSignal): Promise<string[]> {
   const failed = new Set<string>()
   await Promise.all(Array.from(root.querySelectorAll('img')).map(async (img) => {
-    const src = img.src
+    const src = img.dataset.reedLocal ?? img.src
     try {
       if (!src.startsWith('data:image/')) {
         const blob = await reedPreviewBlob(src, async () => {
@@ -43,11 +43,13 @@ export async function prepareCardImages(root: HTMLElement, signal: AbortSignal):
       }
       await img.decode()
       signal.throwIfAborted()
+      delete img.dataset.reedLocal
       img.width = img.naturalWidth
       img.height = img.naturalHeight
     } catch {
       signal.throwIfAborted()
-      img.src = src
+      if (img.dataset.reedLocal) img.removeAttribute('src')
+      else img.src = src
       failed.add(src)
     }
   }))

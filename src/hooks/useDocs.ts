@@ -1,3 +1,5 @@
+import { sameLayout } from '@contracts/article-layout'
+import { deleteVersions } from '@/lib/doc-history'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { trpc } from '@/providers/trpc'
 import {
@@ -45,7 +47,7 @@ const PAGE_SIZE = 200
 
 type SyncedDocument = Pick<DocRecord, 'name' | 'content' | 'layout'>
 const sameSyncedDocument = (saved: SyncedDocument | undefined, doc: SyncedDocument): boolean =>
-  saved?.name === doc.name && saved.content === doc.content && JSON.stringify(saved.layout ?? null) === JSON.stringify(doc.layout ?? null)
+  saved?.name === doc.name && saved.content === doc.content && sameLayout(saved.layout, doc.layout)
 const syncedSnapshot = (doc: Omit<SyncedDocument, 'layout'> & { layout?: DocRecord['layout'] | null }) => ({ name: doc.name, content: doc.content, layout: doc.layout ?? undefined })
 
 /** The cloud's copy of an article this browser disagreed with. */
@@ -206,6 +208,7 @@ export function useDocs({ enabled, deepLinkId, onDeepLinkSettled, authPending = 
   const localBaseRef = useRef<Map<string, LocalDocRecord>>(new Map())
   const localRefreshRef = useRef<{ running: boolean; again: boolean }>({ running: false, again: false })
   /** The trash as of now, for callbacks a toast captured before the delete. */
+  const pendingPurges = useRef(new Set<string>())
   const localTrashRef = useRef<DocRecord[]>([])
   localTrashRef.current = localTrash
   /**
@@ -489,6 +492,7 @@ export function useDocs({ enabled, deepLinkId, onDeepLinkSettled, authPending = 
       })
 
       const shown = plan.docs.length ? plan.docs : [createDoc()]
+      const beforeMerge = new Map(local.docs.map(d => [d.id, d]))
       // The plan was built from the cache a moment ago; whatever is in state
       // right now is at least as new (the cache is written *from* state), and a
       // keystroke typed during the page fetches must not be rolled back. Keep
@@ -499,6 +503,11 @@ export function useDocs({ enabled, deepLinkId, onDeepLinkSettled, authPending = 
         const out = shown.map((p) => {
           const c = byId.get(p.id)
           if (!c || c.contentLoaded === false) return p
+          if (p.contentLoaded === false) {
+            // Fetch the new cloud version, unless typing during reconciliation
+            // made a new local edit. Never attach local text to a remote stub.
+            return sameSyncedDocument(beforeMerge.get(c.id), c) ? p : c
+          }
           return {
             ...p,
             content: c.content,
@@ -849,7 +858,11 @@ export function useDocs({ enabled, deepLinkId, onDeepLinkSettled, authPending = 
       const nextBase = new Map(localBaseRef.current)
       for (const doc of commit.docs) nextBase.set(doc.id, doc)
       for (const id of commit.removed) {
-        if (!commit.docs.some((doc) => doc.id === id)) nextBase.delete(id)
+        const gone = !commit.docs.some(doc => doc.id === id)
+        if (gone) nextBase.delete(id)
+        if (pendingPurges.current.delete(id) && gone && !docsRef.current.some(d => d.id === id)) {
+          void deleteVersions(id).catch(() => setNotice(t('history.purgeError')))
+        }
       }
       localBaseRef.current = nextBase
 
@@ -1361,6 +1374,7 @@ export function useDocs({ enabled, deepLinkId, onDeepLinkSettled, authPending = 
       const local = localTrashRef.current.find((d) => d.id === id) ?? null
       if (!enabled) {
         if (!local) return false
+        pendingPurges.current.add(id)
         setLocalTrash((tr) => tr.filter((d) => d.id !== id))
         return true
       }
@@ -1376,7 +1390,12 @@ export function useDocs({ enabled, deepLinkId, onDeepLinkSettled, authPending = 
           return false
         }
       }
-      if (local) setLocalTrash((tr) => tr.filter((d) => d.id !== id))
+      if (local) {
+        pendingPurges.current.add(id)
+        setLocalTrash(tr => tr.filter(d => d.id !== id))
+      } else if (!docsRef.current.some(d => d.id === id)) {
+        await deleteVersions(id).catch(() => setNotice(t('history.purgeError')))
+      }
       return true
     },
     [enabled, purgeMutation, utils, t],

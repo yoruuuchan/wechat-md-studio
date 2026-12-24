@@ -1,3 +1,5 @@
+import { ArticleInfo } from './ArticleInfo'
+import type { DocMeta } from '@/lib/types'
 import { useMemo, useRef, useSyncExternalStore } from 'react'
 import { isReedLocal, isReedImageUnavailable, subscribeReedImages, reedImageRevision } from '@/lib/reed-assets'
 import { Link } from 'react-router'
@@ -44,8 +46,9 @@ interface Props {
   onLongTemplateUploaded: (summary: CardTemplateSummary) => void
   onLongTemplateDeleted: (template: string) => void
   materials: MaterialItem[]
-  titles: string[]
-  cover: string
+  meta: DocMeta
+  infoDisabled: boolean
+  onSaveInfo: (base: DocMeta, next: DocMeta) => boolean
   sig: SignatureConfig
   onDefaultLayout: () => void
   onSig: (s: SignatureConfig) => void
@@ -288,16 +291,14 @@ export default function SidePanel(p: Props) {
         </TabsContent>
 
         <TabsContent value="titles" className="m-0 min-h-0 flex-1 overflow-y-auto p-3">
+          <ArticleInfo meta={p.meta} disabled={p.infoDisabled} onSave={p.onSaveInfo} />
+          {p.meta.author && <p className="mb-3 text-[13px] text-ink-2">{t('info.author')} · {p.meta.author}</p>}
           <Label>{t('panel.titles.label')}</Label>
-          {p.titles.filter(Boolean).length === 0 ? (
-            <p className="ya-well p-3 text-[12px] leading-relaxed text-ink-3">
-              {t('panel.titles.emptyA')}
-              <code className="rounded bg-surface-sunken px-1">{t('panel.titles.emptyCode')}</code>
-              {t('panel.titles.emptyB')}
-            </p>
+          {p.meta.titles.filter(Boolean).length === 0 ? (
+            <p className="ya-well p-3 text-[12px] leading-relaxed text-ink-3">{t('info.empty')}</p>
           ) : (
             <ul className="space-y-1.5">
-              {p.titles.filter(Boolean).map((title, i) => (
+              {p.meta.titles.filter(Boolean).map((title, i) => (
                 <li key={i} className="flex items-start gap-2 rounded-xl bg-surface-sunken px-3 py-2" style={{ boxShadow: 'var(--shadow-inset)' }}>
                   {i === 0 && <span className="mt-0.5 shrink-0 rounded-md bg-brand-100 px-1.5 text-[10px] text-brand">{t('panel.titles.recommended')}</span>}
                   <p className="min-w-0 flex-1 text-[12px] leading-relaxed text-ink-1">{title}</p>
@@ -311,10 +312,10 @@ export default function SidePanel(p: Props) {
               ))}
             </ul>
           )}
-          {p.cover && (
+          {p.meta.cover && (
             <>
               <div className="mt-4"><Label>{t('panel.cover.label')}</Label></div>
-              <p className="ya-well p-3 text-[12px] leading-relaxed text-ink-2">{p.cover}</p>
+              <p className="ya-well p-3 text-[12px] leading-relaxed text-ink-2">{p.meta.cover}</p>
             </>
           )}
           <div className="mt-4"><Label>{t('panel.sig.label')}</Label></div>

@@ -1,3 +1,4 @@
+import { previewOnlyHtml } from './reed-preview'
 /**
  * DOM builder for long images.
  *
@@ -211,12 +212,12 @@ export function renderLongArticle(
   if (model.preamble.length) {
     const preamble = document.createElement('div')
     preamble.className = 'reed-long-preamble'
-    preamble.innerHTML = contentHtml(model.preamble, options)
+    preamble.innerHTML = previewOnlyHtml(contentHtml(model.preamble, options))
     flow.append(preamble)
   }
   for (const section of model.sections) {
     const holder = document.createElement('div')
-    holder.innerHTML = sectionHtml(section, options)
+    holder.innerHTML = previewOnlyHtml(sectionHtml(section, options))
     const sectionNode = holder.firstElementChild
     if (sectionNode) flow.append(sectionNode)
   }

@@ -23,11 +23,19 @@ export const articleLayoutSchema = z.object({
 
 export type ArticleLayout = z.infer<typeof articleLayoutSchema>
 
+function stableJson(value: unknown): string {
+  return JSON.stringify(value, (_key, entry) => {
+    if (!entry || typeof entry !== 'object' || Array.isArray(entry)) return entry
+    return Object.fromEntries(Object.keys(entry).sort().map(key => [key, entry[key]]))
+  })
+}
+
+export function sameLayout(a?: ArticleLayout | null, b?: ArticleLayout | null): boolean {
+  return a === b || stableJson(a ?? null) === stableJson(b ?? null)
+}
+
 /** Keep old article and external editor tokens stable until a layout is actually saved. */
 export function documentPayload(name: string, content: string, layout?: ArticleLayout | null): string {
-  return layout == null ? `mopai-document-v2\0${name}\0${content}`
-    : 'reed-document-v3\0' + JSON.stringify([name, content, layout], (_key, value) => {
-      if (!value || typeof value !== 'object' || Array.isArray(value)) return value
-      return Object.fromEntries(Object.keys(value).sort().map(key => [key, value[key]]))
-    })
+  return layout == null ? 'mopai-document-v2\0' + name + '\0' + content
+    : 'reed-document-v3\0' + stableJson([name, content, layout])
 }

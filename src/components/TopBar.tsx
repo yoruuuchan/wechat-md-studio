@@ -7,7 +7,7 @@ import {
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
-import { PanelRightOpen } from 'lucide-react'
+import { Ellipsis, PanelRightOpen } from 'lucide-react'
 import { DocLibrary, type LibraryProps } from '@/components/DocLibrary'
 import { REPO_URL } from '@/lib/brand'
 import { MOTION_URL } from '@/lib/motion'
@@ -331,7 +331,7 @@ export default function TopBar(p: Props) {
             768px the name yields space and truncates instead of pushing the mode
             navigation over its neighbours. */}
         <div className={`flex min-w-0 items-center ${p.phone ? 'flex-1 gap-1.5' : 'flex-1 gap-2 min-[768px]:flex-none'}`}>
-          <div className="flex shrink-0 items-center gap-2">
+          <div className="hidden shrink-0 items-center gap-2 min-[380px]:flex">
             {p.wide && <YoruMark height={17} />}
             <span className="whitespace-nowrap text-[14px] font-bold tracking-wide text-ink-1">{t('app.name')}</span>
           </div>
@@ -356,7 +356,7 @@ export default function TopBar(p: Props) {
           </div>
           <div
             aria-hidden={p.motion ? true : undefined}
-            className={`${p.phone ? 'w-[66px]' : p.wide ? 'w-[88px]' : 'w-[72px]'} shrink-0 ${p.motion ? 'invisible' : ''}`}>
+            className={`${p.wide ? (p.signedIn ? 'w-[192px]' : 'w-[140px]') : p.signedIn ? 'w-[80px]' : 'w-[66px]'} shrink-0 ${p.motion ? 'invisible' : ''}`}>
             <SaveStatus
               status={p.saveStatus}
               docName={p.docName}
@@ -368,7 +368,7 @@ export default function TopBar(p: Props) {
               onSaveDraft={p.onSaveDraft}
               onExport={(kind) => p.onExport(kind)}
               remoteConnected={p.remoteConnected}
-              compact
+              compact={!p.wide}
               signedIn={p.signedIn}
               saving={p.saving}
               unsaved={p.unsaved}
@@ -406,9 +406,11 @@ export default function TopBar(p: Props) {
               <button
                 data-topbar-more
                 className={`ya-btn ya-btn-secondary whitespace-nowrap ${p.phone ? '!px-2 !text-[12px]' : '!px-2.5 !text-[12px]'}`}
+                aria-label={t('topbar.more')}
                 title={t('topbar.moreTitle')}
               >
-                {t('topbar.more')}
+                <Ellipsis size={16} aria-hidden="true" className="min-[380px]:hidden" />
+                <span className="hidden min-[380px]:inline">{t('topbar.more')}</span>
               </button>
             </DropdownMenuTrigger>
             <DropdownMenuContent align="end" className="ya-pop max-h-[min(72vh,560px)] w-64 overflow-y-auto border-none">

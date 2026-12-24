@@ -517,8 +517,9 @@ export async function loadDocs(options: { trackBase?: boolean } = {}): Promise<L
     // When the body store cannot be read, writing now would replace the read
     // failure in the status bar with a write failure and still leave nothing
     // durable; keep the diagnostic and let the next load try again.
-    if (!bodiesFailed) await saveDocs([first], first.id)
-    return { docs: [first], activeId: first.id, bodyReadFailed: bodiesFailed }
+    const receipt = bodiesFailed ? undefined : await saveLocalDocs([first], first.id)
+    const saved = receipt?.persisted.find(doc => doc.id === first.id)
+    return { docs: [saved ?? first], activeId: first.id, bodyReadFailed: bodiesFailed }
   }
 
   // `missing` is a real gap, not an empty article. A failed read already reports

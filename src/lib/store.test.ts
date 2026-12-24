@@ -361,6 +361,7 @@ describe('loading', () => {
     const first = await loadDocs()
     expect(first.docs).toHaveLength(1)
     expect(first.docs[0].content).toBe('')
+    expect(first.docs[0].localRevision).toBeDefined()
     expect(first.docs[0].layout?.sig).toEqual({ layout: '', proof: '', review: '' })
     expect(first.activeId).toBe(first.docs[0].id)
     await saveLocalDocs(first.docs, first.activeId, first.docs)

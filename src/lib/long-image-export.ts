@@ -145,7 +145,7 @@ export async function prepareLongImages(
   try {
     for (const img of images) {
       options.signal.throwIfAborted()
-      const src = img.getAttribute('src') ?? ''
+      const src = img.dataset.reedLocal ?? img.getAttribute('src') ?? ''
       if (!src) continue
       originalSrc.set(img, src)
       try {
@@ -160,6 +160,7 @@ export async function prepareLongImages(
         objectUrls.push(url)
         img.src = url
         await img.decode()
+        delete img.dataset.reedLocal
         blobs.set(img, { blob, image })
       } catch {
         options.signal.throwIfAborted()
