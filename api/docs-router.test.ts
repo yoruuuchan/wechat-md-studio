@@ -341,6 +341,16 @@ describe('article layout sync', () => {
     expect((await caller.get({ id })).doc).toMatchObject({ layout, hash: originalHash, savedAt: null })
   })
 
+  it.each(['save', 'saveToDrafts'] as const)('%s accepts the same layout with reordered color keys and no base', async method => {
+    const id = `layout-reordered-${method}`
+    await caller.saveToDrafts({ id, ...article, layout })
+    const colors = { night: { '--ink': '#111111', '--paper': '#fafafa' } }
+    const reordered = { ...layout, picks: { reed: { ...layout.picks.reed, colors } } }
+    expect(documentHash(article.name, article.content, reordered)).toBe(originalHash)
+    const saved = await caller[method]({ id, ...article, layout: reordered })
+    expect(saved).toMatchObject({ ok: true, hash: originalHash })
+  })
+
   it.each(['save', 'saveToDrafts'] as const)('%s versions layout-only edits and rejects stale layouts', async method => {
     const id = `layout-stale-${method}`
     const other = client()
