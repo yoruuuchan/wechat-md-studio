@@ -37,6 +37,7 @@ vi.mock('./lib/storage', () => {
 
 const { agentRouter } = await import('./agent-router')
 const { docsRouter } = await import('./docs-router')
+const { documentHash } = await import('./lib/doc-hash')
 const { createVisitorResolver } = await import('./lib/visitor')
 const { OWNER } = await import('./auth-types')
 const { getDb } = await import('./queries/connection')
@@ -374,6 +375,36 @@ describe('the agent door', () => {
       name: 'Agent 改的标题',
       content: '标题并发测试',
     })
+  })
+
+  it('rejects a stale Agent edit after layout changes and preserves the layout on retry', async () => {
+    const content = '原稿'
+    const { id, name, hash } = await push(content)
+    const layout = {
+      themeId: 'paper',
+      sig: { layout: '甲', proof: '', review: '' },
+      card: { template: 'reed', ratio: '1:1', background: 'paper' },
+      long: { template: 'custom.public-blue-tech-recap', variant: 'blue', width: 1080, format: 'jpg' },
+      picks: {},
+    } as const
+    const formatted = await browser.save({ id, name, content, layout, updatedAt: Date.now(), baseHash: hash })
+    const layoutHash = documentHash(name, content, layout)
+    expect(formatted).toMatchObject({ ok: true, hash: layoutHash })
+    expect(layoutHash).not.toBe(hash)
+
+    const url = `/docs/${id}`
+    const stale = await call('PUT', url, { headers: WRITE, body: { content: '过期改稿', baseHash: hash } })
+    expect(stale.status).toBe(409)
+    expect(await stale.json()).toMatchObject({ error: 'conflict', current: { content, hash: layoutHash } })
+    const read = await json<{ hash: string }>(await call('GET', url, { headers: READ }))
+    expect(read.hash).toBe(layoutHash)
+
+    const edited = 'Agent 只改正文'
+    const retry = await call('PUT', url, { headers: WRITE, body: { content: edited, baseHash: read.hash } })
+    expect(retry.status).toBe(200)
+    const nextHash = documentHash(name, edited, layout)
+    expect(await retry.json()).toMatchObject({ ok: true, hash: nextHash })
+    expect((await browser.get({ id })).doc).toMatchObject({ content: edited, layout, hash: nextHash })
   })
 
   it('hands back the owner’s own edits, which is the whole point of the round trip', async () => {

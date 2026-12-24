@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
+import type { ArticleLayout } from '../contracts/article-layout'
 
 // The database path is read when the connection module loads, so it has to be
 // set before docs-router (and therefore connection) is imported.
@@ -296,6 +297,91 @@ describe('compare-and-swap saves', () => {
     })
     expect(res).toMatchObject({ ok: true, conflict: false })
     expect((await caller.get({ id: 'cas-5' })).doc?.content).toBe('新归档的稿子')
+  })
+})
+
+describe('article layout sync', () => {
+  const layout = {
+    themeId: 'golden',
+    sig: { layout: '甲', proof: '乙', review: '丙' },
+    card: { template: 'reed', ratio: '3:4', background: 'night' },
+    long: { template: 'custom.public-blue-tech-recap', variant: 'blue', width: 1440, format: 'png' },
+    picks: {
+      reed: {
+        colors: { night: { '--paper': '#fafafa', '--ink': '#111111' } },
+        fonts: { '--body': { source: 'builtin', family: 'Noto Sans SC' } },
+      },
+    },
+    manualDiagrams: true,
+  } satisfies ArticleLayout
+  const article = { name: '排版测试', content: '同一份正文', updatedAt: 1_700_000_000_000 }
+  const originalHash = documentHash(article.name, article.content, layout)
+
+  it('round-trips a draft through another device, backup export and restore', async () => {
+    const id = 'layout-draft'
+    const other = client()
+    const saved = await caller.saveToDrafts({ id, ...article, layout })
+    expect(saved).toMatchObject({ ok: true, hash: originalHash })
+    expect(originalHash).not.toBe(documentHash(article.name, article.content))
+    const expected = { id, name: article.name, content: article.content, layout, hash: originalHash }
+    expect((await other.get({ id })).doc).toMatchObject(expected)
+    expect((await other.getMany({ ids: [id] })).docs).toMatchObject([expected])
+    await caller.remove({ id })
+    expect((await other.restore({ id })).doc).toMatchObject(expected)
+  })
+
+  it('keeps the stored layout and version when an import replays the same text', async () => {
+    const id = 'layout-import'
+    const first = await caller.importLocal({ docs: [{ id, ...article, layout }] })
+    expect(first).toEqual({ imported: 1, hashes: { [id]: originalHash } })
+    const replay = await caller.importLocal({
+      docs: [{ id, ...article, layout: { ...layout, themeId: 'paper' } }],
+    })
+    expect(replay).toEqual({ imported: 0, hashes: first.hashes })
+    expect((await caller.get({ id })).doc).toMatchObject({ layout, hash: originalHash, savedAt: null })
+  })
+
+  it.each(['save', 'saveToDrafts'] as const)('%s versions layout-only edits and rejects stale layouts', async method => {
+    const id = `layout-stale-${method}`
+    const other = client()
+    await caller.saveToDrafts({ id, ...article, layout })
+    const changed: ArticleLayout = { ...layout, card: { ...layout.card, ratio: '1:1' } }
+    const hash = documentHash(article.name, article.content, changed)
+    const saved = await caller[method]({ id, ...article, layout: changed, baseHash: originalHash })
+    expect(saved).toMatchObject({ ok: true, hash, savedAt: article.updatedAt })
+    expect(hash).not.toBe(originalHash)
+    expect((await other.list()).items.find(row => row.id === id)?.hash).toBe(hash)
+    const stale = { id, ...article, layout, baseHash: originalHash }
+    const current = { id, content: article.content, layout: changed, hash }
+    const conflict = { ok: false, conflict: true, current }
+    expect(await other[method](stale)).toMatchObject(conflict)
+    expect((await caller.get({ id })).doc).toMatchObject(current)
+  })
+
+  it('allows only one of two simultaneous edits to the same layout', async () => {
+    const id = 'layout-race'
+    await caller.saveToDrafts({ id, ...article, layout })
+    const choices = [{ ...layout, themeId: 'paper' }, { ...layout, manualDiagrams: false }]
+    const results = await Promise.all(choices.map(choice =>
+      client().save({ id, ...article, layout: choice, baseHash: originalHash }),
+    ))
+    expect(results.filter(result => result.ok)).toHaveLength(1)
+    const winner = results.findIndex(result => result.ok)
+    const hash = documentHash(article.name, article.content, choices[winner])
+    const current = { layout: choices[winner], hash }
+    expect(results[winner]).toMatchObject({ hash })
+    expect(results[1 - winner]).toMatchObject({ ok: false, conflict: true, current })
+    expect((await caller.get({ id })).doc).toMatchObject(current)
+  })
+
+  it.each(['save', 'saveToDrafts'] as const)('preserves layout when an older client calls %s', async method => {
+    const id = `layout-legacy-${method}`
+    await caller.saveToDrafts({ id, ...article, layout })
+    const content = '旧客户端改了正文'
+    const saved = await client()[method]({ id, ...article, content, baseHash: originalHash })
+    const hash = documentHash(article.name, content, layout)
+    expect(saved).toMatchObject({ ok: true, hash })
+    expect((await caller.get({ id })).doc).toMatchObject({ content, layout, hash })
   })
 })
 
