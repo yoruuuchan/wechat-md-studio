@@ -2,6 +2,7 @@
 import { afterEach, describe, expect, it } from 'vitest'
 import { layoutLongPhotoGroups, leadItems, paragraphKind, renderLongArticle } from './long-image-render'
 import { parseMarkdown } from './parse'
+import { staticLine } from './preview-edit'
 import type { LoadedLongTemplate } from './card-template'
 
 const metrics = { padX: 24, contentWidth: 492, photoGap: 6, photoInset: 0 }
@@ -126,6 +127,54 @@ describe('empty image placeholders, signature roles, and header flag', () => {
     resolveImage: (src: string) => src,
     resolveMath: () => null,
     resolveDiagram: () => null,
+  })
+
+  it('replaces the automatic cover and locates sections, grouped photos and footer after layout', () => {
+    const md = [
+      '# 记录', '', '副标题', '', '![原头图](img:old)', '',
+      '## 章节', '', '导语', '', '正文 **重要**', '',
+      '![甲](reed-local:chosen)', '![乙](img:other)', '', '---', '', '@signature',
+    ].join('\n')
+    const doc = parseMarkdown(md)
+    const { root, model } = renderLongArticle(doc, { ...baseOptions(md), cover: 'reed-local:chosen' }, {
+      ...loaded, pages: {
+        ...loaded.pages,
+        header: '<header><h1 data-slot="title"></h1><p data-slot="subtitle"></p><img data-slot="cover"></header>',
+      },
+    })
+    expect(model.cover).toBe('reed-local:chosen')
+    expect(root.querySelector('[data-slot="cover"]')?.getAttribute('data-reed-local')).toBe('reed-local:chosen')
+    expect(root.querySelector('.reed-long-preamble img')?.getAttribute('src')).toBe('img:old')
+    layoutLongPhotoGroups(root, metrics)
+    const line = (selector: string) => staticLine(root, root.querySelector(selector)!, doc.blocks)
+    expect(line('[data-slot="title"]')).toBe(0)
+    expect(line('[data-slot="subtitle"]')).toBe(2)
+    expect(line('[data-slot="cover"]')).toBe(12)
+    expect(line('.reed-long-preamble img')).toBe(4)
+    expect(line('.reed-long-section-head span')).toBe(6)
+    expect(line('.reed-long-lede')).toBe(8)
+    expect(line('.reed-long-section-body strong')).toBe(10)
+    expect(line('.reed-long-section-body [data-reed-local]')).toBe(12)
+    expect(line('.reed-long-section-body img[src="img:other"]')).toBe(13)
+    expect(line('footer .reed-long-signature')).toBe(17)
+  })
+
+  it('keeps a selected image in the header of a slotless template and a document without H1', () => {
+    const md = '## 第一节\n\n正文'
+    const { root, model } = renderLongArticle(parseMarkdown(md), {
+      ...baseOptions(md), cover: 'img:chosen', resolveImage: src => '/api/img/' + src.slice(4),
+    }, loaded)
+    expect(model.hasHeader).toBe(true)
+    expect(root.querySelector('img[data-slot="cover"]')?.getAttribute('src')).toBe('/api/img/chosen')
+    expect(root.querySelector('.reed-long-section-body')?.textContent).toBe('正文')
+  })
+
+  it('moves only the selected preamble photo and leaves the parser output reusable', () => {
+    const md = '# 标题\n\n:::gallery 2\n![甲](img:a)\n![乙](img:b)\n![丙](img:c)\n:::'
+    const doc = parseMarkdown(md)
+    const { root } = renderLongArticle(doc, { ...baseOptions(md), cover: 'img:b' }, loaded)
+    expect([...root.querySelectorAll('img')].map(img => img.getAttribute('src'))).toEqual(['img:b', 'img:a', 'img:c'])
+    expect(renderLongArticle(doc, baseOptions(md), loaded).model.cover).toBe('img:a')
   })
 
   it('renders empty-src photos as localized placeholders without broken <img> tags', () => {

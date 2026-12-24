@@ -20,14 +20,16 @@ export type LongFormat = (typeof LONG_FORMATS)[number]
 export interface LongPhoto {
   src: string
   alt: string
+  line: number
 }
 
 export type LongContentBlock =
   | { type: 'photos'; photos: LongPhoto[] }
-  | { type: 'separator' }
+  | { type: 'separator'; line: number }
   | { type: 'html'; html: string }
 
 export interface LongSection {
+  line: number
   title: string
   kicker: string
   /** The first paragraph of the section, styled as the section's introduction. */
@@ -36,11 +38,12 @@ export interface LongSection {
 }
 
 export interface LongDocument {
-  /** False when the Markdown has no first-level heading. */
+  /** A first-level heading or an explicit image can start a header. */
   hasHeader: boolean
   title: string
   subtitle: string
   cover: string
+  coverLine?: number
   preamble: LongContentBlock[]
   sections: LongSection[]
   /** Rendered footer content; empty when there is no closing `---`. */
@@ -119,9 +122,10 @@ function isFooterLine(source: string, line: number): boolean {
   return (lines[line] ?? '').trim() === '---'
 }
 
-function photoItems(block: Extract<Block, { type: 'image' | 'gallery' | 'carousel' }>): LongPhoto[] {
-  if (block.type === 'image') return [{ src: block.src, alt: block.alt }]
-  return block.items.map((item) => ({ src: item.src, alt: item.alt }))
+function photoItems(block: Extract<BuildBlock, { type: 'image' | 'gallery' | 'carousel' | 'rawPhotos' }>): LongPhoto[] {
+  if (block.type === 'rawPhotos') return block.photos
+  if (block.type === 'image') return [{ src: block.src, alt: block.alt, line: block.line }]
+  return block.items.map((item) => ({ src: item.src, alt: item.alt, line: block.line }))
 }
 
 /**
@@ -163,7 +167,7 @@ export function scanPhotoRuns(source: string): { start: number; end: number; pho
       continue
     }
     if (!current) current = { start: index, end: index + 1, photos: [] }
-    for (const image of images) current.photos.push({ alt: image.alt, src: image.src })
+    for (const image of images) current.photos.push({ alt: image.alt, src: image.src, line: index })
     current.end = index + 1
   }
   if (current) runs.push(current)
@@ -180,6 +184,7 @@ export function buildLongDocument(
   source: string,
   render: (blocks: readonly Block[]) => string,
   renderPhotos: (photos: readonly LongPhoto[]) => string = () => '',
+  selectedCover?: string,
 ): LongDocument {
   const blocks: BuildBlock[] = [...doc.blocks]
   for (const run of scanPhotoRuns(source)) {
@@ -201,10 +206,11 @@ export function buildLongDocument(
   }
   blocks.sort((a, b) => a.line - b.line)
 
-  let hasHeader = false
+  let hasHeader = Boolean(selectedCover)
   let title = ''
   let subtitle = ''
-  let cover = ''
+  let cover = selectedCover ?? ''
+  let coverLine: number | undefined
   let start = 0
   const firstHeading = blocks.findIndex((block) => block.type === 'heading' && !block.numbered)
   if (firstHeading >= 0) {
@@ -228,47 +234,29 @@ export function buildLongDocument(
     }
   }
   const footerBlocks = footerAt >= 0 ? blocks.slice(footerAt + 1) : []
-  let bodyEnd = footerAt >= 0 ? footerAt : blocks.length
+  const bodyEnd = footerAt >= 0 ? footerAt : blocks.length
 
   if (hasHeader) {
-    for (let index = start; index < bodyEnd; index++) {
+    // Only the chosen photo in the preamble moves into the header. A cover
+    // picked from a later section also stays in its original context.
+    let inPreamble = true
+    for (let index = start; index < blocks.length; index++) {
       const block = blocks[index]
-      if (block.type === 'heading' && block.numbered) break
-      if (block.type === 'image') {
-        cover = block.src
-        blocks.splice(index, 1)
-        if (index < footerAt) footerAt--
-        bodyEnd--
-        break
+      if (index >= bodyEnd || (block.type === 'heading' && block.numbered)) inPreamble = false
+      if (!inPreamble && !selectedCover) break
+      if (block.type !== 'image' && block.type !== 'gallery' && block.type !== 'carousel' && block.type !== 'rawPhotos') continue
+      const photos = photoItems(block)
+      const chosen = selectedCover ? photos.find((photo) => photo.src === selectedCover) : photos[0]
+      if (!chosen) continue
+      cover = chosen.src
+      coverLine = chosen.line
+      if (!inPreamble) break
+      // Replace only our local copy, never the parser's gallery/array.
+      blocks[index] = {
+        type: 'rawPhotos', photos: photos.filter((photo) => photo !== chosen),
+        line: block.line, lineEnd: block.lineEnd,
       }
-      if (block.type === 'gallery' || block.type === 'carousel') {
-        if (!block.items.length) continue
-        cover = block.items[0].src
-        if (block.items.length === 1) {
-          blocks.splice(index, 1)
-          if (index < footerAt) footerAt--
-          bodyEnd--
-        } else {
-          // Replace the local copy: `doc.blocks` and the parsed block must stay
-          // untouched so a second build (mode switch, width change, another
-          // preview) still sees the same first photo as the cover.
-          blocks[index] = { ...block, items: block.items.slice(1) }
-        }
-        break
-      }
-      if (block.type === 'rawPhotos') {
-        cover = block.photos[0].src
-        if (block.photos.length === 1) {
-          blocks.splice(index, 1)
-          if (index < footerAt) footerAt--
-          bodyEnd--
-        } else {
-          // rawPhotos is created here, but keep the same local-replacement rule
-          // so the build never writes through a block it may be handed back.
-          blocks[index] = { ...block, photos: block.photos.slice(1) }
-        }
-        break
-      }
+      break
     }
   }
 
@@ -298,11 +286,12 @@ export function buildLongDocument(
     if (block.type === 'heading' && block.numbered) {
       flushPhotos()
       flushHtml()
-      section = { title: block.title.trim(), kicker: block.kicker.trim(), lede: '', blocks: [] }
+      section = { line: block.line, title: block.title.trim(), kicker: block.kicker.trim(), lede: '', blocks: [] }
       sections.push(section)
       continue
     }
     if (block.type === 'rawPhotos') {
+      if (!block.photos.length) continue
       flushHtml()
       pendingPhotos.push(...block.photos)
       continue
@@ -315,8 +304,8 @@ export function buildLongDocument(
     flushPhotos()
     if (block.type === 'hr') {
       flushHtml()
-      if (section) section.blocks.push({ type: 'separator' })
-      else preamble.push({ type: 'separator' })
+      if (section) section.blocks.push({ type: 'separator', line: block.line })
+      else preamble.push({ type: 'separator', line: block.line })
       continue
     }
     if (section && section.blocks.length === 0 && !section.lede && block.type === 'paragraph') {
@@ -333,6 +322,7 @@ export function buildLongDocument(
     title,
     subtitle,
     cover,
+    coverLine,
     preamble,
     sections,
     footer: footerBlocks.length

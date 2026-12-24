@@ -13,6 +13,7 @@ import { longTemplateCustomize, longTemplateFonts } from '@/lib/cards'
 import { ensureFontSheets } from '@/lib/font-catalog'
 import { LONG_WIDTH } from '@/lib/long-image'
 import { renderLongArticle } from '@/lib/long-image-render'
+import { usePreviewEdit } from '@/lib/preview-edit'
 import { exportLongImage, prepareLongImages, type LongExportProgress } from '@/lib/long-image-export'
 import type { LoadedLongTemplate } from '@/lib/card-template'
 import { resolveImgSrc } from '@/lib/image'
@@ -47,6 +48,8 @@ export interface LongImageViewHandle {
 interface Props {
   doc: Doc
   source: string
+  cover?: string
+  onEditLine?: (line: number) => void
   title: string
   sig: SignatureConfig
   math: MathSnapshot
@@ -68,12 +71,13 @@ interface Props {
 const IDLE_PROGRESS: LongExportProgress = { phase: 'measure', done: 0, total: 0 }
 
 const LongImageView = forwardRef<LongImageViewHandle, Props>(function LongImageView(
-  { doc, source, title, sig, math, resolveDiagram, diagramStates = [], onRetryMath, onRetryDiagrams, options, template, loadedVersion, onStatusChange, onPublish, onHideUrls },
+  { doc, source, cover, onEditLine, title, sig, math, resolveDiagram, diagramStates = [], onRetryMath, onRetryDiagrams, options, template, loadedVersion, onStatusChange, onPublish, onHideUrls },
   ref,
 ) {
   const { t, lang } = useI18n()
   const [result, setResult] = useState<{
     doc: Doc
+    cover?: string
     height: number
     sections: number
     failedImages: string[]
@@ -97,6 +101,8 @@ const LongImageView = forwardRef<LongImageViewHandle, Props>(function LongImageV
   const picks = useResolvedTemplateCustom(options.template, options.variant, longTemplateCustomize(options.template))
   // A long image is only exportable once every formula SVG and diagram PNG exists.
   const graphics = graphicsReadiness(doc.blocks, math, diagramStates)
+  const current = result?.doc === doc && result.cover === cover
+  const edit = usePreviewEdit(current && !pending && !error ? onEditLine : undefined, doc.blocks)
   const articleTitle = useMemo(() => {
     const heading = doc.blocks.find((block) => block.type === 'heading' && !block.numbered)
     return heading?.type === 'heading' ? heading.title : title
@@ -134,6 +140,7 @@ const LongImageView = forwardRef<LongImageViewHandle, Props>(function LongImageV
       try {
         const { root, model } = renderLongArticle(doc, {
           source,
+          cover,
           lang,
           template: options.template,
           renderTemplate: template.renderId,
@@ -180,6 +187,7 @@ const LongImageView = forwardRef<LongImageViewHandle, Props>(function LongImageV
           if (scroller) scroller.scrollTop = keep
           setResult({
             doc,
+            cover,
             height,
             sections: model.sections.length,
             failedImages: prepared.failed,
@@ -203,7 +211,7 @@ const LongImageView = forwardRef<LongImageViewHandle, Props>(function LongImageV
     // `previewWidth` is deliberately excluded from the rebuild trigger: the root
     // is laid out at 540px and only the wrapper scale changes.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [doc, source, lang, template, loadedVersion, options.template, options.variant, options.width, sig, math, resolveDiagram, retry, picks.key])
+  }, [doc, source, cover, lang, template, loadedVersion, options.template, options.variant, options.width, sig, math, resolveDiagram, retry, picks.key])
 
   useEffect(() => {
     const host = rootRef.current
@@ -213,7 +221,7 @@ const LongImageView = forwardRef<LongImageViewHandle, Props>(function LongImageV
 
   const exportImage = useCallback(async (isCurrent: () => boolean) => {
     const root = rootRef.current?.firstElementChild as HTMLElement | null
-    if (!root || !template || !result || result.failedImages.length || pending || busy || !graphics.ready) return
+    if (!root || !template || !result || !current || result.failedImages.length || pending || busy || !graphics.ready) return
     const controller = new AbortController()
     abortRef.current = controller
     setBusy(true)
@@ -254,21 +262,21 @@ const LongImageView = forwardRef<LongImageViewHandle, Props>(function LongImageV
       setBusy(false)
       setProgress(IDLE_PROGRESS)
     }
-  }, [articleTitle, busy, graphics.ready, options.format, options.template, options.width, pending, picks, result, t, template])
+  }, [articleTitle, busy, current, graphics.ready, options.format, options.template, options.width, pending, picks, result, t, template])
 
   useImperativeHandle(ref, () => ({
     output: () => {
       const root = rootRef.current?.firstElementChild as HTMLElement | null
-      if (!root || !result || result.doc !== doc || pending || error || !template) return null
+      if (!root || !result || !current || pending || error || !template) return null
       return { kind: 'long', revision: result, roots: [root], failedImages: result.failedImages }
     },
     export: (isCurrent) => { setExportCalls((value) => value + 1); void exportImage(isCurrent) },
     cancel: () => abortRef.current?.abort(),
-  }), [exportImage, result, doc, pending, error, template])
+  }), [exportImage, result, current, pending, error, template])
 
   const failed = Boolean(result?.failedImages.length)
   const empty = result !== null && result.height <= 0
-  const layoutReady = Boolean(result) && !pending && !error && !empty
+  const layoutReady = current && !pending && !error && !empty
   const ready = layoutReady && !failed && graphics.ready
 
   useEffect(() => {
@@ -343,7 +351,7 @@ const LongImageView = forwardRef<LongImageViewHandle, Props>(function LongImageV
               className="reed-long-preview"
               style={{ width: LONG_WIDTH, transformOrigin: 'top left' }}
             >
-              <div ref={rootRef} data-long-preview-root style={{ transformOrigin: 'top left' }} />
+              <div ref={rootRef} data-long-preview-root {...edit} style={{ transformOrigin: 'top left' }} />
             </div>
           </div>
         </div>

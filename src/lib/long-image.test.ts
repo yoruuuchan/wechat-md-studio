@@ -203,11 +203,11 @@ describe('long-image mapping from the real parser', () => {
     const runs = scanPhotoRuns(md)
     expect(runs).toHaveLength(1)
     expect(runs[0].photos).toEqual([
-      { alt: 'a', src: 'a.jpg' },
-      { alt: '图[1]', src: 'b.jpg' },
-      { alt: 'c', src: 'my%20photo.jpg' },
-      { alt: 'd', src: 'd.jpg' },
-      { alt: 'e', src: 'e.jpg' },
+      { alt: 'a', src: 'a.jpg', line: 0 },
+      { alt: '图[1]', src: 'b.jpg', line: 1 },
+      { alt: 'c', src: 'my%20photo.jpg', line: 2 },
+      { alt: 'd', src: 'd.jpg', line: 3 },
+      { alt: 'e', src: 'e.jpg', line: 3 },
     ])
   })
 
@@ -337,7 +337,7 @@ describe('footer photos', () => {
   it('keeps a single footer image instead of dropping it', () => {
     const { model, calls } = footerOf(['# 标题', '', '副标题', '', '---', '', '![二维码](qr.jpg)'].join('\n'))
     expect(model.footer).toContain('qr.jpg|二维码')
-    expect(calls).toEqual([[{ src: 'qr.jpg', alt: '二维码' }]])
+    expect(calls).toEqual([[{ src: 'qr.jpg', alt: '二维码', line: 6 }]])
   })
 
   it('keeps consecutive footer image lines in source order', () => {
@@ -371,7 +371,7 @@ describe('footer photos', () => {
       '<!-- ![草稿](draft.jpg) -->', '',
       '![正式](qr.jpg)',
     ].join('\n'))
-    expect(calls).toEqual([[{ src: 'qr.jpg', alt: '正式' }]])
+    expect(calls).toEqual([[{ src: 'qr.jpg', alt: '正式', line: 12 }]])
     expect(model.footer).toContain('qr.jpg')
     expect(model.footer).not.toContain('example.jpg')
     expect(model.footer).not.toContain('draft.jpg')

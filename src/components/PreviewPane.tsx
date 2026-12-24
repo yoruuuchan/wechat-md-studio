@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useImperativeHandle, useMemo, useRef, forwardRef, type ClipboardEvent } from 'react'
 import { toast } from 'sonner'
-import type { RenderStats } from '@/lib/types'
+import type { Block, RenderStats } from '@/lib/types'
+import { articleLine, usePreviewEdit } from '@/lib/preview-edit'
 import { fillBlockOffsets } from '@/lib/sync-scroll'
 import { serializeWechatSelection } from '@/lib/selection-copy'
 import { hasPreviewOnlyImage, previewOnlyHtml, watchReedPreview } from '@/lib/reed-preview'
@@ -15,6 +16,8 @@ interface Props {
   onWidthChange: (w: 375 | 677) => void
   /** From renderDoc: which top-level child of the root section each block starts at. */
   blockOffsets: number[]
+  blocks?: Block[]
+  onEditLine?: (line: number) => void
   /** Called on every scroll of the preview; the page forwards it to sync. */
   onScroll?: () => void
   /**
@@ -31,11 +34,15 @@ interface Props {
 // stay inside this component. Scroll sync measures top-level block offsets so
 // it never has to inject anchors into the article.
 const PreviewPane = forwardRef<PreviewScrollHandle, Props>(function PreviewPane(
-  { html, stats, width, onWidthChange, blockOffsets, onScroll, onLayout, themeName },
+  { html, stats, width, onWidthChange, blockOffsets, blocks, onEditLine, onScroll, onLayout, themeName },
   ref,
 ) {
   const { t } = useI18n()
   const article = useMemo(() => ({ __html: previewOnlyHtml(html) }), [html])
+  const edit = usePreviewEdit(onEditLine, blocks, (host, target, source) => {
+    const root = host.firstElementChild
+    return root ? articleLine(root, target, source, blockOffsets) : undefined
+  })
   // Themes may name a family from a sheet that is not on the first paint.
   useEffect(() => { if (html) void ensureFontSheetsFor(html) }, [html])
   const scrollerRef = useRef<HTMLDivElement>(null)
@@ -212,7 +219,8 @@ const PreviewPane = forwardRef<PreviewScrollHandle, Props>(function PreviewPane(
             className="shrink-0 rounded-[4px] bg-white transition-all duration-300"
             style={{ width, boxShadow: 'var(--shadow-lifted)' }}
           >
-            <div ref={contentRef} data-preview-article className="px-1 py-6" onCopy={handleCopy} dangerouslySetInnerHTML={article} />
+            <div ref={contentRef} data-preview-article className="px-1 py-6" {...edit}
+              onCopy={handleCopy} dangerouslySetInnerHTML={article} />
           </div>
         </div>
       </div>

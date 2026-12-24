@@ -1,5 +1,5 @@
 // Adapted from https://github.com/woodti/mopai (MIT); see LICENSES/woodti-mopai-LICENSE.txt.
-import { forwardRef, useEffect, useImperativeHandle, useLayoutEffect, useRef, useState } from 'react'
+import { forwardRef, useEffect, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { Download } from 'lucide-react'
 import { toast } from 'sonner'
 import type { Doc, SignatureConfig } from '@/lib/types'
@@ -11,7 +11,8 @@ import type { DiagramResolver } from '@/lib/render'
 import type { MsgKey, MsgParams } from '@/lib/i18n'
 import { resolveImgSrc } from '@/lib/image'
 import { safeFilename } from '@/lib/import-export'
-import { renderCardArticle } from '@/lib/cards-render'
+import { insertCoverImage, renderCardArticle } from '@/lib/cards-render'
+import { usePreviewEdit } from '@/lib/preview-edit'
 import {
   CARD_RATIOS, CARD_WIDTH, cardAccent, cardMetrics, cardTemplateCustomize, cardTemplateFonts,
   coverTitleSize, isDarkVariant, paginateCards,
@@ -36,9 +37,13 @@ interface CoverProps {
 
 function Cover({ page, author, height, t }: CoverProps) {
   const titleSize = coverTitleSize(page.title, height)
+  if (page.imageHtml && !page.title) {
+    return <div className="xhs-cover-photo xhs-cover-photo-only" dangerouslySetInnerHTML={{ __html: page.imageHtml }} />
+  }
   return (
     <div className="xhs-cover">
       <div className="xhs-cover-copy">
+        {page.imageHtml && <div className="xhs-cover-photo" dangerouslySetInnerHTML={{ __html: page.imageHtml }} />}
         <h1 style={{ fontSize: titleSize }} data-cover-title-size={titleSize}>{page.title}</h1>
         {page.subtitle && <p>{page.subtitle}</p>}
       </div>
@@ -68,6 +73,7 @@ function Body({ page, index, articleTitle, author, total }: BodyProps) {
 
 interface Result {
   doc: Doc
+  cover?: string
   pages: CardPage[]
   failedImages: string[]
   scaledBlocks: number
@@ -93,6 +99,8 @@ export interface CardsViewHandle {
 interface Props {
   doc: Doc
   source: string
+  cover?: string
+  onEditLine?: (line: number) => void
   title: string
   accent?: string
   sig: SignatureConfig
@@ -111,7 +119,7 @@ interface Props {
 }
 
 const CardsView = forwardRef<CardsViewHandle, Props>(function CardsView(
-  { doc, source, title, accent: themeAccent, sig, math, resolveDiagram, diagramStates = [], onRetryMath, onRetryDiagrams, options, onStatusChange, onPublish, onHideUrls },
+  { doc, source, cover, onEditLine, title, accent: themeAccent, sig, math, resolveDiagram, diagramStates = [], onRetryMath, onRetryDiagrams, options, onStatusChange, onPublish, onHideUrls },
   ref,
 ) {
   const { t, lang } = useI18n()
@@ -135,6 +143,8 @@ const CardsView = forwardRef<CardsViewHandle, Props>(function CardsView(
   const coverTitle = doc.blocks.find((block) => block.type === 'heading' && !block.numbered)
   const articleTitle = coverTitle?.type === 'heading' ? coverTitle.title : title
   const author = doc.meta.author || t('app.name')
+  const current = result?.doc === doc && result.cover === cover
+  const edit = usePreviewEdit(current && !pending && !error ? onEditLine : undefined, doc.blocks)
 
   useEffect(() => {
     const controller = new AbortController()
@@ -149,7 +159,7 @@ const CardsView = forwardRef<CardsViewHandle, Props>(function CardsView(
       try {
         const { prepareCardImages } = await import('@/lib/cards-export')
         const article = renderCardArticle(doc, {
-          source, height, template, renderTemplate: custom?.renderId, templateSource: custom?.template,
+          source, cover, height, template, renderTemplate: custom?.renderId, templateSource: custom?.template,
           background: bg, accent, dark, sig, resolveImage: resolveImgSrc,
           resolveMath: (tex, display) => math.get(tex, display), resolveDiagram,
           customVars: picks.vars,
@@ -159,7 +169,7 @@ const CardsView = forwardRef<CardsViewHandle, Props>(function CardsView(
           height, template, signal: controller.signal, extraFaces: picks.faces,
         })
         if (!controller.signal.aborted) {
-          setResult({ ...layout, failedImages, height, dark, template, background: bg, doc })
+          setResult({ ...layout, failedImages, height, dark, template, background: bg, doc, cover })
           setPending(false)
         }
       } catch {
@@ -172,7 +182,32 @@ const CardsView = forwardRef<CardsViewHandle, Props>(function CardsView(
     return () => { controller.abort(); clearTimeout(timer) }
     // picks.key stands for picks.vars / picks.faces, which change together.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [doc, source, height, template, bg, accent, dark, sig, math, resolveDiagram, retry, lang, custom?.renderId, custom?.template, picks.key])
+  }, [doc, source, cover, height, template, bg, accent, dark, sig, math, resolveDiagram, retry, lang, custom?.renderId, custom?.template, picks.key])
+
+  // Keep the fitted cover DOM intact when status, export progress or the
+  // click-to-edit mode changes. A fresh innerHTML would reset its measured size.
+  const extraEnd = custom ? cardEndIsExtraPage(custom) : false
+  const pages = useMemo<(CardPage | { kind: 'end' })[]>(() => {
+    if (!result) return []
+    return extraEnd && result.pages.length ? [...result.pages, { kind: 'end' }] : result.pages
+  }, [result, extraEnd])
+  const customPages = useMemo(() => custom && pages.map((page, i) => {
+    const fragment = renderTemplatePage(custom, {
+      kind: page.kind === 'cover' ? 'cover'
+        : page.kind === 'end' || (custom.manifest.pages.end && !extraEnd && i === pages.length - 1) ? 'end' : 'body',
+      pageIndex: i,
+      total: pages.length,
+      title: page.kind === 'cover' ? page.title : articleTitle,
+      subtitle: page.kind === 'cover' ? page.subtitle : '',
+      author,
+      articleTitle,
+      contentHtml: page.kind === 'body' ? page.html : '',
+      height,
+      lang,
+    }, bg, dark)
+    if (page.kind === 'cover' && page.imageHtml && (!page.title || !insertCoverImage(fragment, page.imageHtml))) return null
+    return { __html: fragmentHtml(fragment) }
+  }), [custom, pages, extraEnd, articleTitle, author, height, lang, bg, dark])
 
   useLayoutEffect(() => {
     // Ordinary titles keep each template's size ladder. Extremely long H1s are
@@ -190,24 +225,27 @@ const CardsView = forwardRef<CardsViewHandle, Props>(function CardsView(
       const constrained = box.hasAttribute('data-fit-constrained') ||
         getComputedStyle(box).position === 'absolute' ||
         box.classList.contains('xhs-cover-copy-constrained')
-      const fits = () => constrained
-        ? box.scrollHeight <= box.clientHeight + 0.5
-        : box.offsetHeight <= height - metrics.coverReserve + 0.5
-      let size = Number.parseFloat(h1.dataset.coverTitleSize ?? h1.style.fontSize)
+      const photo = box.querySelector<HTMLElement>('.xhs-cover-photo')
+      const overflow = () => Math.max(
+        constrained ? box.scrollHeight - box.clientHeight : box.offsetHeight - (height - metrics.coverReserve),
+        0,
+      )
+      let size = Number.parseFloat(h1.dataset.coverTitleSize || h1.style.fontSize || getComputedStyle(h1).fontSize)
       h1.style.fontSize = `${size}px`
-      while (!fits() && size > 1) h1.style.fontSize = `${--size}px`
+      if (photo) {
+        if (getComputedStyle(box).display === 'block' && !box.classList.contains('xhs-cover-copy')) {
+          photo.style.marginBottom = '18px'
+        }
+        const desired = Math.round(height * 0.46)
+        photo.style.height = `${desired}px`
+        photo.style.height = `${Math.max(88, desired - overflow())}px`
+      }
+      while (overflow() > 0.5 && size > 1) h1.style.fontSize = `${--size}px`
     }
-  }, [result, height, metrics.coverReserve])
-
-  // The article's pages, plus the template's closing page when it is a page
-  // of its own (see cardEndIsExtraPage).
-  const extraEnd = custom ? cardEndIsExtraPage(custom) : false
-  const pages: (CardPage | { kind: 'end' })[] = result
-    ? (extraEnd && result.pages.length ? [...result.pages, { kind: 'end' as const }] : result.pages)
-    : []
+  }, [result, customPages, height, metrics.coverReserve])
 
   const output = (index?: number): StaticOutput | null => {
-    if (!result || result.doc !== doc || !pages.length || pending || error ||
+    if (!result || !current || !pages.length || pending || error ||
       result.height !== height || result.template !== template || result.background !== bg) return null
     const nodes = index === undefined ? cardsRef.current.slice(0, pages.length) : [cardsRef.current[index]]
     const roots = nodes.filter((el): el is HTMLDivElement => Boolean(el))
@@ -262,7 +300,7 @@ const CardsView = forwardRef<CardsViewHandle, Props>(function CardsView(
 
   const total = pages.length
   const failed = Boolean(result?.failedImages.length)
-  const disabled = busy || pending || error || !total || !graphics.ready || result?.doc !== doc
+  const disabled = busy || pending || error || !total || !graphics.ready || !current
 
   useImperativeHandle(ref, () => ({ output, export: (index, isCurrent) => void exportCards(index, isCurrent) }))
 
@@ -271,7 +309,7 @@ const CardsView = forwardRef<CardsViewHandle, Props>(function CardsView(
   }, [onStatusChange, disabled, busy, total, failed, error, progress])
 
   return (
-    <div data-onboarding="preview" data-xhs-view data-ready={!pending && !error && result !== null}
+    <div data-onboarding="preview" data-xhs-view data-ready={!pending && !error && current}
       data-cards-math={graphics.math.state} data-cards-diagram={graphics.diagrams.state}
       className="flex h-full min-w-0 flex-col">
       {/* The preview keeps only the card summary; templates, ratios,
@@ -297,29 +335,15 @@ const CardsView = forwardRef<CardsViewHandle, Props>(function CardsView(
         {result && !total && <p className="text-sm text-ink-2">{t('cards.empty')}</p>}
         <div className="flex flex-wrap justify-center gap-5">
           {pages.map((page, i) => {
-            const customHtml = custom
-              ? fragmentHtml(renderTemplatePage(custom, {
-                kind: page.kind === 'cover' ? 'cover'
-                  : page.kind === 'end' || (custom.manifest.pages.end && !extraEnd && i === pages.length - 1) ? 'end' : 'body',
-                pageIndex: i,
-                total: pages.length,
-                title: page.kind === 'cover' ? page.title : articleTitle,
-                subtitle: page.kind === 'cover' ? page.subtitle : '',
-                author,
-                articleTitle,
-                contentHtml: page.kind === 'body' ? page.html : '',
-                height,
-                lang,
-              }, bg, dark))
-              : null
+            const customHtml = customPages?.[i] ?? null
             return (
             <div key={i} style={{ width: PREVIEW_WIDTH }}>
-              <div className="xhs-slot" style={{ width: PREVIEW_WIDTH, height: height * PREVIEW_SCALE }}>
+              <div className="xhs-slot" {...edit} style={{ width: PREVIEW_WIDTH, height: height * PREVIEW_SCALE }}>
                 <div className="xhs-scale" style={{ transform: `scale(${PREVIEW_SCALE})` }}>
                   <div className="xhs-card" data-card-index={i} data-card-kind={page.kind} data-template={custom?.renderId ?? template} data-variant={bg} data-night={dark} data-card-aspect={ratio}
                     {...(custom ? { 'data-card-template-source': custom.template } : {})}
                     ref={(el) => { cardsRef.current[i] = el }}
-                    {...(customHtml !== null ? { dangerouslySetInnerHTML: { __html: customHtml } } : {})}
+                    {...(customHtml !== null ? { dangerouslySetInnerHTML: customHtml } : {})}
                     style={cardFrameStyle({
                       template, background: bg, accent, height, width: CARD_WIDTH, custom: Boolean(custom), vars: picks.vars,
                     })}>

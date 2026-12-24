@@ -309,7 +309,7 @@ export const CARD_PAD_TOP = CARD_METRICS.reed.padTop
 export const CARD_PAD_BOTTOM = CARD_METRICS.reed.padBottom
 
 export type CardPage =
-  | { kind: 'cover'; title: string; subtitle: string }
+  | { kind: 'cover'; title: string; subtitle: string; imageHtml?: string }
   | { kind: 'body'; html: string }
 
 interface Shell { outer: HTMLElement; inner: HTMLElement }
@@ -432,6 +432,18 @@ export async function paginateCards(article: HTMLElement, options: {
   const measure = options.measure ?? ((el) => el.getBoundingClientRect().height)
   const maxHeight = height - metrics.padTop - metrics.padBottom
   const pages: CardPage[] = []
+  const selected = article.querySelector<HTMLImageElement>('img[data-card-cover]')
+  let imageHtml: string | undefined
+  if (selected) {
+    const figure = selected.closest('figure')
+    const image = selected.cloneNode(false) as HTMLImageElement
+    image.removeAttribute('style')
+    if (figure?.dataset.reedLine) image.dataset.reedLine = figure.dataset.reedLine
+    if (figure?.dataset.reedFigure) image.dataset.reedFigure = figure.dataset.reedFigure
+    imageHtml = image.outerHTML
+    if (figure) delete selected.dataset.cardCover
+    else selected.remove()
+  }
   const blocks = Array.from(article.children) as HTMLElement[]
   const coverIndex = blocks.findIndex((block) => block.tagName === 'H1')
   if (coverIndex >= 0) {
@@ -443,7 +455,9 @@ export async function paginateCards(article: HTMLElement, options: {
       subtitle = next.textContent?.trim() ?? ''
       blocks.splice(coverIndex, 1)
     }
-    pages.push({ kind: 'cover', title, subtitle })
+    pages.push({ kind: 'cover', title, subtitle, imageHtml })
+  } else if (imageHtml) {
+    pages.push({ kind: 'cover', title: '', subtitle: '', imageHtml })
   }
 
   const host = document.createElement('div')

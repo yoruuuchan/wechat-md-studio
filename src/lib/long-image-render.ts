@@ -1,4 +1,5 @@
 import { previewOnlyHtml } from './reed-preview'
+import { isReedLocal } from './reed-assets'
 /**
  * DOM builder for long images.
  *
@@ -14,7 +15,7 @@ import { esc } from './theme-kit'
 import { zh, type MsgKey } from './i18n.zh'
 import { en } from './i18n.en'
 import { applyTemplateCustomVars } from './template-custom'
-import { inline, listHtml } from './cards-render'
+import { inline, listHtml, withSourceLine } from './cards-render'
 import { renderLongTemplatePage, type LoadedLongTemplate } from './card-template'
 import {
   buildLongDocument, layoutPhotoGroup, LONG_WIDTH, type LongContentBlock, type LongDocument,
@@ -23,6 +24,7 @@ import {
 
 export interface LongRenderOptions {
   source: string
+  cover?: string
   lang: 'zh' | 'en'
   template: string
   renderTemplate?: string
@@ -126,7 +128,7 @@ function blockHtml(block: Block, options: LongRenderOptions, lines: string[]): s
 
 function renderBlocks(blocks: readonly Block[], options: LongRenderOptions): string {
   const lines = options.source.replace(/\r\n?/g, '\n').split('\n')
-  return blocks.map((block) => blockHtml(block, options, lines)).join('')
+  return blocks.map((block) => withSourceLine(blockHtml(block, options, lines), block.line)).join('')
 }
 
 /**
@@ -148,20 +150,20 @@ function photoFigure(photo: LongPhoto, options: LongRenderOptions): string {
 }
 
 function photosHtml(photos: LongPhoto[], options: LongRenderOptions): string {
-  return `<div class="reed-long-photos" data-photo-count="${photos.length}"><div class="reed-long-photo-frame"><div class="reed-long-photo-row">${photos.map((photo) => photoFigure(photo, options)).join('')
+  return `<div class="reed-long-photos" data-photo-count="${photos.length}"><div class="reed-long-photo-frame"><div class="reed-long-photo-row">${photos.map((photo) => withSourceLine(photoFigure(photo, options), photo.line)).join('')
     }</div></div><span class="reed-long-photo-next" aria-hidden="true"></span></div>`
 }
 
 function contentHtml(blocks: readonly LongContentBlock[], options: LongRenderOptions): string {
   return blocks.map((block) => {
     if (block.type === 'photos') return photosHtml(block.photos, options)
-    if (block.type === 'separator') return '<div class="reed-long-divider" role="separator"></div>'
+    if (block.type === 'separator') return withSourceLine('<div class="reed-long-divider" role="separator"></div>', block.line)
     return block.html
   }).join('')
 }
 
 function sectionHtml(section: LongSection, options: LongRenderOptions): string {
-  return `<section class="reed-long-section"><div class="reed-long-section-head"><span class="reed-long-section-mark" aria-hidden="true"></span><h2 class="reed-long-section-label"><span>${esc(section.title)}</span></h2>${section.kicker ? `<span class="reed-long-section-kicker">${esc(section.kicker)}</span>` : ''}</div><div class="reed-long-section-body">${section.lede}${contentHtml(section.blocks, options)}</div></section>`
+  return `<section class="reed-long-section" data-reed-line="${section.line}"><div class="reed-long-section-head"><span class="reed-long-section-mark" aria-hidden="true"></span><h2 class="reed-long-section-label"><span>${esc(section.title)}</span></h2>${section.kicker ? `<span class="reed-long-section-kicker">${esc(section.kicker)}</span>` : ''}</div><div class="reed-long-section-body">${section.lede}${contentHtml(section.blocks, options)}</div></section>`
 }
 
 /** Build the complete long-image root, including template fragments. */
@@ -175,6 +177,7 @@ export function renderLongArticle(
     options.source,
     (blocks) => renderBlocks(blocks, options),
     (photos) => photosHtml([...photos], options),
+    options.cover,
   )
   const root = document.createElement('div')
   root.className = 'reed-long-root'
@@ -200,14 +203,31 @@ export function renderLongArticle(
   applyTemplateCustomVars(flow, options.customVars ?? {})
 
   if (model.hasHeader) {
-    flow.append(renderLongTemplatePage(loaded, {
-      kind: 'header',
+    const context = {
+      kind: 'header' as const,
       title: model.title,
       subtitle: model.subtitle,
       coverSrc: model.cover ? options.resolveImage(model.cover) : '',
       author: doc.meta.author,
       lang: options.lang,
-    }, options.variant, options.dark))
+    }
+    let header = renderLongTemplatePage(loaded, context, options.variant, options.dark)
+    let photo = header.querySelector<HTMLImageElement>('img[data-slot="cover"]')
+    if (options.cover && !photo) {
+      // Older templates can omit the image slot entirely. Retain their text
+      // header and insert the selected photo into the measured flow.
+      if (!header.childElementCount) {
+        header = renderLongTemplatePage(loaded, { ...context, coverSrc: '' }, options.variant, options.dark)
+      }
+      photo = document.createElement('img')
+      photo.dataset.slot = 'cover'
+      photo.setAttribute(isReedLocal(context.coverSrc) ? 'data-reed-local' : 'src', context.coverSrc)
+      photo.alt = ''
+      photo.style.cssText = 'display:block;width:100%;height:auto'
+      header.append(photo)
+    }
+    if (photo && model.coverLine !== undefined) photo.dataset.reedLine = String(model.coverLine)
+    flow.append(header)
   }
   if (model.preamble.length) {
     const preamble = document.createElement('div')
@@ -228,7 +248,7 @@ export function renderLongArticle(
       subtitle: model.subtitle,
       coverSrc: '',
       author: doc.meta.author,
-      contentHtml: model.footer,
+      contentHtml: previewOnlyHtml(model.footer),
       lang: options.lang,
     }, options.variant, options.dark)
     flow.append(footer)

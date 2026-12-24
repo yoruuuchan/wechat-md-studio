@@ -1,17 +1,17 @@
 // @vitest-environment jsdom
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { parseMarkdown } from './parse'
 import { renderDoc } from './render'
 import { goldenTheme } from './themes-core'
 import { readFileSync } from 'node:fs'
-import { renderCardArticle } from './cards-render'
+import { insertCoverImage, renderCardArticle } from './cards-render'
 import {
   BUILTIN_CARD_FONT_FACES, CARD_FONT_SHEETS, CARD_METRICS, CARD_TEMPLATES,
   CARD_TEMPLATE_VARIANTS, CARD_WIDTH, cardMetrics, defaultVariant, isDarkVariant,
   paginateCards, registerCardTemplateRuntime, templateRatios, unregisterCardTemplateRuntime,
   withTemplate, type CardPage, type CardTemplate,
 } from './cards'
-import { rangeContainsText } from './cards-export'
+import { prepareCardImages, rangeContainsText } from './cards-export'
 
 const sig = { layout: '', proof: '', review: '' }
 
@@ -29,10 +29,10 @@ function measure(el: HTMLElement): number {
   return children.reduce((n, c) => n + measure(c), 0)
 }
 
-function article(source: string, maxHeight = 80, template: CardTemplate = 'reed') {
+function article(source: string, maxHeight = 80, template: CardTemplate = 'reed', cover?: string) {
   const metrics = cardMetrics(template)
   return renderCardArticle(parseMarkdown(source), {
-    source, height: maxHeight + metrics.padTop + metrics.padBottom, template,
+    source, cover, height: maxHeight + metrics.padTop + metrics.padBottom, template,
     background: defaultVariant(template),
     accent: '#4F6CE8', dark: false, sig,
     resolveImage: (s) => s, resolveMath: () => null, resolveDiagram: () => null,
@@ -54,9 +54,58 @@ function bodies(pages: CardPage[]): HTMLElement[] {
   })
 }
 
-afterEach(() => { document.body.replaceChildren() })
+afterEach(() => {
+  document.body.replaceChildren()
+  vi.unstubAllGlobals()
+})
 
 describe('card cover and manual pagination', () => {
+  it('reuses embedded body bytes on the custom cover while retaining the original photo and line', async () => {
+    const src = 'https://images.test/a.png'
+    const root = article(`# 标题\n\n副标题\n\n![原图](${src})`, 300, 'reed', src)
+    const fetcher = vi.fn().mockResolvedValue({ ok: true, blob: async () => new Blob(['photo'], { type: 'image/png' }) })
+    vi.stubGlobal('fetch', fetcher)
+    const chosen = root.querySelector<HTMLImageElement>('img[data-card-cover]')!
+    chosen.decode = async () => {}
+    expect(await prepareCardImages(root, new AbortController().signal)).toEqual([])
+    expect(fetcher).toHaveBeenCalledTimes(1)
+    const { pages } = await paginateCards(root, { height: 720, measure })
+    expect(pages[0]).toMatchObject({ kind: 'cover', title: '标题', subtitle: '副标题' })
+    if (pages[0].kind !== 'cover') throw new Error('Expected cover')
+    const html = pages[0].imageHtml!
+    const template = document.createElement('template')
+    template.innerHTML = '<div data-fit-box><h1 data-fit-cover-title>标题</h1></div>'
+    expect(insertCoverImage(template.content, html)).toBe(true)
+    const photo = template.content.querySelector('img')!
+    expect(photo.src).toMatch(/^data:image\/png/)
+    expect(photo.dataset).toMatchObject({ reedLine: '4', reedFigure: '1' })
+    const body = bodies(pages)[0]
+    expect(body.querySelector('figure img')?.src).toBe(photo.src)
+    expect(body.querySelector('[data-card-cover]')).toBeNull()
+    expect(template.content.querySelector('button')).toBeNull()
+  })
+
+  it('keeps an unreadable local cover in preflight without fetching or manufacturing a title', async () => {
+    const cover = 'reed-local:missing'
+    const root = article('原稿只有正文', 300, 'reed', cover)
+    const fetcher = vi.fn()
+    vi.stubGlobal('fetch', fetcher)
+    vi.stubGlobal('indexedDB', undefined)
+    expect(await prepareCardImages(root, new AbortController().signal)).toEqual([cover])
+    expect(fetcher).not.toHaveBeenCalled()
+    const { pages } = await paginateCards(root, { height: 720, measure })
+    expect(pages[0]).toMatchObject({ kind: 'cover', title: '', imageHtml: expect.stringContaining('data-reed-local="reed-local:missing"') })
+    expect(bodies(pages)[0].textContent).toBe('原稿只有正文')
+    expect(bodies(pages)[0].querySelector('img')).toBeNull()
+  })
+
+  it('anchors a cover chosen from consecutive photo lines with no individual image block', async () => {
+    const body = '# 标题\n\n![甲](img:a)\n![乙](img:b)'
+    const root = article(body, 300, 'reed', 'img:b')
+    const { pages } = await paginateCards(root, { height: 720, measure })
+    expect(pages[0]).toMatchObject({ kind: 'cover', imageHtml: expect.stringContaining('data-reed-line="3"') })
+  })
+
   it('takes the first H1 and the following short paragraph as cover, preserving the rest', async () => {
     const { pages } = await paginate('开场。\n\n# 旅行笔记\n\n把沿途写下来。\n\n## 第一天\n\n正文。\n\n# 第二个一级标题')
     expect(pages[0]).toEqual({ kind: 'cover', title: '旅行笔记', subtitle: '把沿途写下来。' })
@@ -102,6 +151,7 @@ describe('card splitting preserves content', () => {
     const { pages, scaledBlocks } = await paginate(source, 20)
     const roots = bodies(pages)
     expect(roots.length).toBeGreaterThan(1)
+    expect(roots.every((root) => root.querySelector('p')?.dataset.reedLine === '0')).toBe(true)
     expect(roots.map((r) => r.textContent).join('')).toBe(article(source).textContent)
     expect(roots.flatMap((r) => Array.from(r.querySelectorAll('strong'))).map((s) => s.textContent).join(''))
       .toBe('第一句话。第二句话。第三句话。第四句话。')

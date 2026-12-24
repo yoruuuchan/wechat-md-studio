@@ -1,6 +1,8 @@
 import { previewOnlyHtml } from './reed-preview'
 // Adapted from https://github.com/woodti/mopai (MIT); see LICENSES/woodti-mopai-LICENSE.txt.
-import type { Doc, InlineSeg, ListBlock, SignatureConfig } from './types'
+import type { Block, Doc, InlineSeg, ListBlock, SignatureConfig } from './types'
+import { isReedLocal } from './reed-assets'
+import { scanPhotoRuns } from './long-image'
 import type { DiagramResolver, ImageResolver, MathResolver } from './render'
 import { esc } from './theme-kit'
 import { t } from './i18n'
@@ -30,9 +32,32 @@ export function listHtml(list: ListBlock): string {
   ).join('')}</${tag}>`
 }
 
+/** The static renderers own these outer tags. Split fragments clone the tag
+ * and retain the same block anchor, including on later pages. */
+export function withSourceLine(html: string, line: number): string {
+  return html.replace(/^<\w+/, `$& data-reed-line="${line}"`)
+}
+
+/** Reuse the title area of a custom cover. A template without a suitable
+ * title area uses the built-in photo layout instead of losing the image. */
+export function insertCoverImage(fragment: DocumentFragment, imageHtml: string): boolean {
+  const box = fragment.querySelector<HTMLElement>('[data-fit-box], .xhs-cover-copy')
+  const title = box?.querySelector<HTMLElement>('[data-fit-cover-title], h1')
+  if (!box || !title) return false
+  title.dataset.fitCoverTitle = ''
+  const photo = document.createElement('div')
+  photo.className = 'xhs-cover-photo'
+  photo.innerHTML = imageHtml
+  box.prepend(photo)
+  // Use the template's free space above and below its text for the photo.
+  box.style.marginBlock = 'auto'
+  return true
+}
+
 /** A second presentation of Reed's semantic AST, never a second Markdown parser. */
 export function renderCardArticle(doc: Doc, options: {
   source: string
+  cover?: string
   height: number
   template: CardTemplateId
   /** CSS key for `data-template`; runtime metrics still come from `template`. */
@@ -69,7 +94,7 @@ export function renderCardArticle(doc: Doc, options: {
   // attributes are presentation-only and do not affect the parsed docs.
   let headingNumber = 0
   let subheadingNumber = 0
-  root.innerHTML = previewOnlyHtml(doc.blocks.map((block) => {
+  const render = (block: Block) => {
     switch (block.type) {
       case 'paragraph': return `<p>${inline(block.segs)}</p>`
       case 'heading': {
@@ -101,11 +126,34 @@ export function renderCardArticle(doc: Doc, options: {
       // A static card presents every image; a horizontal carousel cannot be
       // swiped inside a PNG. Separate figures also give pagination useful units.
       case 'carousel':
-      case 'gallery': return block.items.map((item) => image(item.src, item.alt, item.occurrence)).join('')
+      case 'gallery': return block.items.map((item) =>
+        withSourceLine(image(item.src, item.alt, item.occurrence), block.line)).join('')
       case 'math': return `<div class="xhs-math">${options.resolveMath(block.tex, block.display) ?? `<pre>${esc(block.tex)}</pre>`}</div>`
       case 'signature': return `<p class="xhs-signature">${Object.values(options.sig).filter(Boolean).map(esc).join(' · ')}</p>`
       case 'hr': return lines[block.line]?.trim() === '---' ? '<hr data-card-break>' : '<hr>'
     }
+  }
+  root.innerHTML = previewOnlyHtml(doc.blocks.map((block) => {
+    const html = render(block)
+    return block.type === 'carousel' || block.type === 'gallery' ? html : withSourceLine(html, block.line)
   }).join(''))
+  // Reuse the exact body image when possible. An independent cover goes through
+  // the same decoder, local-image lookup and failure reporting before pagination.
+  if (options.cover) {
+    const src = options.resolveImage(options.cover)
+    let chosen = Array.from(root.querySelectorAll<HTMLImageElement>('figure img')).find((img) =>
+      (img.dataset.reedLocal ?? img.getAttribute('src')) === src)
+    if (!chosen) {
+      // Adjacent image-only lines may have no standalone block in the AST.
+      const photo = scanPhotoRuns(options.source).flatMap(run => run.photos)
+        .find(item => item.src === options.cover)
+      chosen = document.createElement('img')
+      chosen.setAttribute(isReedLocal(src) ? 'data-reed-local' : 'src', src)
+      if (photo) chosen.dataset.reedLine = String(photo.line)
+      chosen.alt = photo?.alt ?? ''
+      root.append(chosen)
+    }
+    chosen.dataset.cardCover = ''
+  }
   return root
 }
