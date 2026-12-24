@@ -51,7 +51,7 @@ harness 会在父仓库自建分支或 worktree。并行干活必须遵守：
 测匿名额度不用等一天：起服务时压小就行，例如
 `ANON_DAILY_IMAGES=2 ANON_DAILY_BYTES=1048576 ANON_TOTAL_BYTES=10485760`。
 
-匿名图回收（GC）的旋钮是 `ANON_GC_DAYS`（默认 14 天）和 `ANON_GC_ENABLED`（默认开，只有写成字符串 `false` 才关）。
+匿名图回收（GC）的旋钮是 `ANON_GC_DAYS`（默认 7 天）和 `ANON_GC_ENABLED`（默认开，只有写成字符串 `false` 才关）。
 **别拿本地服务试删**：`.env` 里的 `IMG_BASE_URL` 指的是线上 Worker，本地跑一次生产模式的 GC 就会真删线上匿名图。
 要端到端验，先用 `mopai-worker/` 起一个本地 `wrangler dev` 再把 `IMG_BASE_URL` 指过去；
 纯逻辑（年龄边界、`img:<key>` 引用判定、`ownerId≠0` 绝不碰）已经在 `api/lib/anon-gc.test.ts` 里，`npm test` 就够。
@@ -110,7 +110,7 @@ harness 会在父仓库自建分支或 worktree。并行干活必须遵守：
 | 应用 | 全部匿名上传合计 1.5 GiB 封顶；与访客额度共用同一份原子预留，失败 / 取消 / 超时立即释放 | 同上，`ANON_TOTAL_BYTES` |
 | 应用 | 预留结算：对象 key 先于上传生成并随预留落库；上传失败 / 记账失败转入 `cleanup` 并立即释放额度，宽限期后由清理确认对象已删再删记录；进程中断留下的 `pending` 在 90 秒租约到期后由启动 / 定期清理释放额度。两个服务进程共用一个数据库时同样生效；`anon_upload_reservations` 表随启动自动创建，旧库无需手工迁移 | `api/lib/anon-upload.ts`、`api/queries/connection.ts` |
 | 运维 | 预留清理在启动时跑一次、之后每 60 秒一次：`[anon-upload] sweep requeued=N dropped=N failed=N`；删不掉的另写 `[anon-upload] sweep-failed key=… reason=…` | `api/lib/anon-upload.ts` |
-| 应用 | 匿名图回收（GC）：`ownerId=0`、超过 `ANON_GC_DAYS`（默认 14 天）、且没有任何云端稿件引用（正文里搜不到 `img:<key>`）的图删掉——上面那个 1.5 GiB 池子因此是循环的，不会填满一次就永久拒客。启动 1 分钟后跑一次，之后每 24 小时一次；先让 Worker 确认对象已删，再删账本行，Worker 失败就留着下次重试 | `api/lib/anon-gc.ts` |
+| 应用 | 匿名图回收（GC）：`ownerId=0`、超过 `ANON_GC_DAYS`（默认 7 天）、且没有任何云端稿件引用（正文、固定文末和平台调整中搜不到 `img:<key>`）的图删掉——上面那个 1.5 GiB 池子因此是循环的，不会填满一次就永久拒客。启动 1 分钟后跑一次，之后每 24 小时一次；先让 Worker 确认对象已删，再删账本行，Worker 失败就留着下次重试 | `api/lib/anon-gc.ts` |
 | 应用 | 只认字节头是 jpeg / png / gif / webp 的图；**对外提供的 Content-Type 由字节决定，不信请求头** | `api/lib/image-type.ts` |
 | 应用 | 匿名图片按访客 Cookie 的哈希归属，别人列不出也删不掉 | `api/lib/visitor.ts` |
 | 运维 | 每次拒收写一行 `[upload-deny] 原因 key=value` 到服务日志（burst / ip-daily / quota / bad-magic，两扇门都写），晨报定时任务 grep 它；被限流的登录写 `[auth-deny] login-burst ip=…` | `api/lib/deny-log.ts` |
@@ -121,7 +121,7 @@ harness 会在父仓库自建分支或 worktree。并行干活必须遵守：
 | 边缘 | 高威胁分数请求走 managed challenge、扫描器 UA 直接拦、路径穿越与危险方法拦掉 | zone 上已有的 WAF 自定义规则 |
 | 边缘 | AI 爬虫保护 = block | Cloudflare 账户设置 |
 
-GC 有一个**明知且接受**的漏洞：匿名访客的稿件只存在他们自己浏览器的 IndexedDB / localStorage 里，服务端看不见，所以「14 天前传的图，某个访客的本地草稿还在引用」这种情况会被误删。这和应急脚本 `server-anon-purge.sh` 是同一个口径，不是遗漏——匿名图本来就是用完即走的，而池子填满会让**所有**真实访客传不了图，两边权衡之后选择让池子循环。有了 GC 之后那个脚本降级成手动超驰（想立刻收回空间、或想把阈值临时改小时用），不再是唯一的清理入口。要图片长期有效就走登录后的云端草稿箱：站长的图 `ownerId≠0`，GC 永远不碰。
+自动回收看不到只保存在浏览器里的稿件、品牌模板和常用内容。匿名图片达到默认 7 天期限且无云端引用时可能被回收，换设备或长期保留请先导出含图稿件包。站长名下的图片（`ownerId≠0`）不参与匿名回收。应急脚本 `server-anon-purge.sh` 仅按归属与年龄筛选，不检查云端引用。
 
 三条刻意**没做**的，别当成遗漏：
 
@@ -308,7 +308,7 @@ wsl -e bash -lc "bash '<repo root>/scripts/stage-to-server.sh' '<脚本的 /mnt/
 
 - `server-acceptance-test.sh` — 站点可达、登录、站长上传归属、公网 302→200、匿名上传与图片隔离
 - `server-e2e-check.sh` — 图片全链路（上传→公网取回→删除）
-- `server-round2-check.sh` — 稿件 CRUD、草稿箱语义、存储统计、孤儿图清理
+- `server-round2-check.sh` — 稿件 CRUD、草稿箱语义、存储统计、未引用图片保护。每次生成独立稿件编号，只清理本次创建的两篇稿和两张图。不要把 `storage.orphans` 返回的全量列表传给删除接口。
 - `server-anon-purge.sh` — 匿名池应急清理：`--days N` 默认干跑、`--apply` 才删，只碰 ownerId=0。
   注意 `files.createdAt` 存的是 **unix 秒**（sqlite 的 unixepoch 默认），不是毫秒。
   2026-10-08 起常态回收由应用内的 GC 做（`api/lib/anon-gc.ts`），这个脚本降级成手动超驰：
@@ -1093,6 +1093,12 @@ wsl -e bash -lc "bash '<repo root>/scripts/stage-to-server.sh' '<脚本的 /mnt/
 > - 首屏 JS 深瘦身与拆包：生产构建关闭 `inspectAttr()`（去 1065 处 `code-path`）；`EditorPane` 改用 `@lezer/markdown` 直接配置 GFM 甩掉 `@codemirror/lang-html` / `@lezer/javascript` / `@lezer/css`；`dompurify`（`card-template-security`）、`/themes` 页面、`ManualCropper`、`OnboardingTour`、AI/MCP/Preflight/RatioPicker 弹窗、`import-export` 与 `i18n.en.ts` 全部改为按需懒加载；稳定依赖与 `themes-catalog` 按 `manualChunks` 拆为并行长缓存 chunk，首屏总 JS 从 2091 KB（659 KB gzip）降至 **1714 KB（529 KB gzip，-20%）**，业务主块仅 224 KB gzip。
 > 验证：`check`、`lint`（0 error，原有 2 条 warning）、`verify:sources`、`verify:themes`、`test`（90 文件 3227 项）、`build:release`（328 个动效文件，`jsxDEV=0`，`code-path=0`）全过。`dist/boot.js` sha256 `73862478…`。
 > 部署：3.35 MiB 增量包上传组装并逐文件核对 3111/3111 与本地逐字节一致；装前备份 `dist-20261218T074556Z-6b49bcaf` 与 `mopai-20261218T074556Z-6b49bcaf.db`（`integrity_check=ok`），`flock` 安装于 **2026-12-18 07:46:03 UTC** 重启；`verify-all.sh` exit 0（ALL DEPLOYED CHECKS PASSED）；公网确认新缓存头与入口资产全部生效。
+
+> 2026-12-24 部署记录（作者工作流六批合并发布）。`master` 的 `d147d62` 已推送并部署至 `sg2gb`。本次含每稿排版、本机稿件库与历史、含图稿件包、起稿与发布检查、品牌与固定文末，以及可独立授权给 AI 的平台版本。
+>
+> `npm run build:release` 包含 328 个动效文件。上传 145 个变化文件，服务器组装后和安装后两次核对 3,115 个文件的 SHA-256。备份标识 `20261224T050808Z-d147d62-a38fe1d1949a`，包含原程序、验收脚本与 SQLite 在线备份，`integrity_check=ok`。持有 `flock` 安装，服务于 **2026-12-24 05:08:11 UTC** 重启。入口 `index-DN_umOk6.js` 和 `index-QWgdJ7Cu.css` 与公网一致。
+>
+> 同步安装服务器验收脚本。`verify-all.sh` 退出码 0，原 12 条稿件和 73 条图片记录按 id / key 全部保留，测试数据无残留。图片公网取回 302 → 200，删除后跟随跳转返回 404。公网 `auth.me` 首轮有一次 502，随后两地各 6 次均为 200，服务无异常重启。公网 Chrome 验证品牌保存、平台改写、授权范围提示与刷新恢复。MCP 写入、冲突与撤销在本机隔离数据库验证，使用 SDK 和 OpenCode 1.19.4，模型响应由本机测试程序提供。
 
 ---
 

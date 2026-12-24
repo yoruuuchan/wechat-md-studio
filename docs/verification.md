@@ -60,7 +60,7 @@ Worker 端口通常为应用端口 + 10，运行前也要确认可用；脚本�
 | 手机素材 / 发布检查跳转 | `node scripts/cdp-verify-mobile-jump.mjs 4128 9728 [输出目录] [标签]` | 390px / 320px 点素材行后可见面板切回编辑、光标落在图片源行，发布前检查的跳转同样回到编辑面板与对应行；1536px宽屏跳转与三栏布局不变；每档留修复前后截图与证据 JSON，自带应用、mock 图床与 Chrome |
 | 素材接口失败 / 引用未知 | `node scripts/cdp-verify-materials-states.mjs 4120 9720` | 用量、孤儿判定、图片列表分别失败与同时离线；重试恢复、后台刷新失败保留过期数据、本机草稿引用读取失败、真实空素材、单图删除失败保留账目；双标签竞态（另一标签页新建本机未归档引用后，点击清理会重新扫描、把最新引用作为 `alsoKeep` 发送，受保护图仍返回 skipped 且图床没收到 DELETE、账本保留，另一张正常删除）；点击时本机读取失败停止批量清理、不发 DELETE、给出错误与重试，恢复后重试真正完成清理；中英文文案 |
 | 全主题根容器 | `node --import tsx scripts/cdp-verify-root-gutter.mjs [CDP端口]` | 227 套主题根节点嵌套 1/2/3 层后的真实内容宽度、375px 横向溢出；代表主题截图。与 [cdp-verify-theme-library.mjs](../scripts/cdp-verify-theme-library.mjs) 分工：这里全量合成页面，主题库脚本测量真实页面抽样并钉 golden=657 与代表值 |
-| AI 写作 / 单篇 MCP | `node scripts/cdp-verify-remote-mcp.mjs 3227 9355` | 三个真实复制动作、匿名授权、SDK 工具与浏览器往返、冲突、隔离、撤销 / 到期、本地重开；更新 README 两态截图 |
+| AI 写作 / 单篇 MCP | `node scripts/cdp-verify-remote-mcp.mjs 3227 9355` | 三个真实复制动作、匿名授权、SDK 工具与浏览器往返、冲突、隔离、撤销 / 到期、本地重开、单平台授权与隐藏段落保护。截图写入 `verify-out/remote-mcp/` |
 | AI 画图表入口 | `node scripts/cdp-verify-ai-diagram.mjs 3228 9356 [输出目录]` | 两个 AI 入口同排、「AI 图表」弹窗的中英文文案与提示词、可见文案保持简短、弹窗只有一个主 well、三张示例图从本地 `public/diagram-examples/` 真实解码且各自链到上游画廊对应锚点（带 alt 与 `rel="noreferrer"`）、两次真实复制（提示词 / Skill 地址）、三个外链（SKILL.md、仓库、英文原版）都带 `rel="noreferrer"`、弹窗不请求 Skill / 模型 / 图床、提示词框未塌陷、界面与示例图注字体实际生效、明暗主题对比度、390px 无横向溢出且弹窗在视口内、打开图表弹窗不改正文、与「AI 帮我写」互不串弹窗且同为一 well 结构；截图为明暗 / 中文 / 英文 / 390px 四张，JSON 与日志写入 `verify-out/ai-diagram/` |
 | Mermaid | `node scripts/cdp-verify-diagram.mjs 3203 9347` | fence → PNG → 上传 → 图片 |
 | 多图网格 | `node scripts/cdp-verify-gallery.mjs 3221 9353` | 参数、上传前裁切、网格布局、HTML 输出 |

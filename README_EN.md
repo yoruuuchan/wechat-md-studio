@@ -20,9 +20,9 @@ If an AI client cannot fetch the raw Markdown directly, use the [HTML fallback](
 ## Why Reed
 
 - **Open it and start.** Free and open source. No sign-up, no membership; every theme and template is ready to use.
-- **One draft, three outputs.** WeChat articles, Xiaohongshu cards and long images share one Markdown source. Switch modes in the top bar and edit once; all three outputs follow.
+- **One draft, three editions.** Keep the full event recap for WeChat, pick the highlights for Xiaohongshu cards and choose a different cover for the long image. Untouched sections follow the source.
 - **Pastes cleanly into WeChat.** Reed produces the fully inline HTML the WeChat editor accepts. All <!-- gen:theme-count -->227 themes<!-- /gen:theme-count --> are checked against WeChat's rules, and each one credits its author, source and license.
-- **Your AI can edit the article you have open.** Authorize the current document for Claude Code, OpenCode or another Remote MCP client; its edits appear in your browser live. No account needed.
+- **Choose what your AI can edit.** Give Claude Code, OpenCode or another Remote MCP client access to the shared draft or a single platform edition.
 
 ## Four modes
 
@@ -53,11 +53,24 @@ So I built Reed: write the draft once, get all three outputs, and let AI take pa
 3. The arrow beside the draft name opens your library. Search titles or text, star and copy articles, browse local versions, and restore deleted drafts. Restoring an earlier version creates a separate copy.
 4. Before switching devices, download a .reed package from More. Restored images work locally in cards and long images. Upload them from Images before copying to WeChat. Check uncropped originals before sharing the file.
 
+## Publish one event recap three ways
+
+| Save your WeChat style | Rewrite the opening for Xiaohongshu |
+|:--:|:--:|
+| ![Custom type size, follow prompt and links in the WeChat footer](docs/images/reed-custom-layout.png) | ![Editing a paragraph and starting a new card in the Xiaohongshu edition](docs/images/reed-platform-edition.png) |
+
+1. **Keep the full WeChat article.** Open **Custom typography** in the theme panel to adjust type size, spacing, heading numbers, captions and margins. Add credits, a QR code or reading suggestions under **WeChat footer**. Save the layout in **My brands** to use it again. Keep occasional inserts such as registration details in **Snippets**.
+2. **Pick the highlights for Xiaohongshu.** Switch to cards, choose **Pick a block** and click a paragraph in the preview. Rewrite or hide it, or select **Start a new card here**. Open **Customize** to change the title, cover or closing question.
+3. **Choose a different photo for the long image.** Pick an image in the preview and select it as the cover. Card and long image exports include their chosen covers. Set the WeChat cover separately in the WeChat editor.
+
+When Reed can no longer match an edit to a paragraph in the source, you can reattach the edit or go back to following the source. The `.reed` package carries each edition and its layout. Your brand library and snippets stay in this browser. [How saving and recovery work](docs/documents.md#品牌和平台版本)
+
 ## Create with AI
 
 - **Draft with your own AI.** Open **AI 帮我写** (Help me write) and give the prompt or the [writing Skill](skills/wechat-typesetter/SKILL.md) to ChatGPT, Claude, Codex or another AI. Paste the Markdown back into Reed for refining. The Skill is currently written in Chinese.
 - **Make diagrams with your own AI.** Open **AI 画图表** (Diagram with AI) and give the prompt and the [diagram-design-zh](https://github.com/patrick-xin/diagram-design-zh) Skill to your AI, then insert the PNG it returns (Chinese adaptation by patrick-xin, MIT, based on [Cathryn Lavery's original](https://github.com/cathrynlavery/diagram-design)).
-- **Let an AI edit the current article.** Under **Settings → Advanced → AI directly edits current document**, create a Remote MCP connection authorized for that article only. The AI reads and writes the draft, your browser updates live, and conflicting edits pause for your decision. [Remote MCP guide](docs/remote-mcp.md)
+- **Adapt one edition.** Switch platforms and open **Customize → Adapt with AI**. Copy the prompt, then paste the resulting Markdown, or choose **Connect my AI to this version**. Try asking for eight cards that preserve the speakers’ names and key figures.
+- **Edit the shared source.** Use **Settings → Advanced → AI directly edits current document**. Sections that follow the source update as well. If both sides edit the same text, sync pauses for your decision. [Remote MCP guide](docs/remote-mcp.md)
 
 ## Markdown at a glance
 
@@ -103,8 +116,8 @@ Open `http://localhost:3000`. For local development, delete the `NODE_ENV` line 
 
 ## Data and publishing boundaries
 
-- **Drafts stay in your browser by default.** Enabling Remote MCP uploads a temporary copy of that one article, valid for 24 hours by default. Only you and clients holding that article's token can access it. Revocation deletes it immediately; expiry blocks access immediately and scheduled cleanup removes it. Your local draft remains.
-- **Uploaded images are public.** Images are stored on this site's object storage, and anyone with an `/api/img/…` URL can view them. Anonymous uploads have quotas and a default 14-day cleanup period; a reference in a local draft does not guarantee indefinite hosting. Once WeChat has copied an image, the published article uses WeChat's stored version.
+- **Drafts stay in your browser by default.** Remote MCP uploads a temporary copy of the selected source or platform text. A client with the token can read and write that copy. Access lasts 24 hours by default. Revocation deletes the copy immediately. Expiry blocks access immediately and scheduled cleanup removes the copy. Your local draft remains.
+- **Uploaded images are public.** Images are stored on this site's object storage, and anyone with an `/api/img/…` URL can view them. Anonymous uploads have quotas and a default seven-day cleanup period. A reference in a local draft does not guarantee indefinite hosting. Once WeChat has copied an image, the published article uses WeChat's stored version.
 - **Authors and publishers are responsible for content.** The service checks file types, formats and quotas, and does not review article or image content. Illegal content, sexual content involving minors, infringing or privacy-violating content, malware, scams and bulk file-storage abuse are prohibited. Files can be deleted and further uploads refused.
 
 Read the [Terms of use](https://wechat.yoru-and-akari.dev/terms). Rights complaints go through the in-site [feedback form](https://wechat.yoru-and-akari.dev/feedback) (or the editor sidebar under Settings → Feedback) with the exact URL, evidence of your rights or authorization, and contact details; no receiving address is published, and the server forwards the message. The hosted service may change, be limited or go offline; the software is provided without warranty. Self-hosters manage their own storage, domains and terms.
@@ -113,7 +126,7 @@ Read the [Terms of use](https://wechat.yoru-and-akari.dev/terms). Rights complai
 
 At its core, Reed is one rendering pipeline: `Markdown → semantic AST → theme → fully inline WeChat-compatible HTML`, shared by preview, copy and export. The WeChat editor is strict: one root `<section>`, no classes or stylesheets, every style inline, equations converted to SVG and diagrams to images.
 
-The hardest bug to track down: while you edit, WeChat duplicates and merges outer `<section>` elements, and every extra layer made the text 20px narrower, so articles seemed to shrink inward further down the page. The fix was to fold all horizontal padding into `max-width`. These rules are now automated checks: `verify:themes` renders every theme and validates it against WeChat's rules, alongside 80+ test files and 60+ real-browser acceptance scripts. Details are in [Rendering and images](docs/rendering.md).
+The hardest bug to track down: while you edit, WeChat duplicates and merges outer `<section>` elements, and every extra layer made the text 20px narrower, so articles seemed to shrink inward further down the page. The fix was to fold all horizontal padding into `max-width`. These rules are now automated checks: `verify:themes` renders every theme and validates it against WeChat's rules, alongside 100+ test files and 60+ real-browser acceptance scripts. Details are in [Rendering and images](docs/rendering.md).
 
 I handle product decisions, interface design and real-device testing; the code is written mainly together with AI coding tools such as Claude Code and Codex.
 
