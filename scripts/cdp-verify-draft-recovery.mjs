@@ -278,21 +278,21 @@ const editorSnapshot = () =>
 async function openSwitcher() {
   // A previous step may have left the menu open (the delete button stops the
   // click from selecting the row); close it before opening again.
-  if (await evaluate(`document.querySelector('[role="menu"]') !== null`)) {
+  if (await evaluate(`document.querySelector('[data-library]') !== null`)) {
     await send('Input.dispatchKeyEvent', { type: 'keyDown', key: 'Escape', code: 'Escape' }, sessionId)
     await send('Input.dispatchKeyEvent', { type: 'keyUp', key: 'Escape', code: 'Escape' }, sessionId)
     await sleep(250)
-    await waitFor(`document.querySelector('[role="menu"]') === null`, 3000)
+    await waitFor(`document.querySelector('[data-library]') === null`, 3000)
   }
   await clickElement(`document.querySelector('[title="切换稿件"]')`, 'the article switcher')
-  if (!(await waitFor(`document.querySelector('[role="menu"]') !== null`, 5000))) {
+  if (!(await waitFor(`document.querySelector('[data-library]') !== null`, 5000))) {
     throw new Error('the switcher menu never opened')
   }
 }
 
 async function clickMenuItem(text, label) {
   await clickElement(
-    `[...document.querySelectorAll('[role="menuitem"]')].find(e => e.textContent.includes(${JSON.stringify(text)})) ?? null`,
+    `[...document.querySelectorAll('[data-library-open]')].find(e => e.textContent.includes(${JSON.stringify(text)})) ?? null`,
     label,
   )
 }
@@ -300,7 +300,7 @@ async function clickMenuItem(text, label) {
 /** Create a fresh article through the switcher and return its id. */
 async function createArticle(name, text) {
   await openSwitcher()
-  await clickMenuItem('新建稿件', '新建稿件')
+  await clickElement(`document.querySelector('[data-library-new]')`, '新建稿件')
   await sleep(500)
   await rename(name)
   await setEditorText(text)
@@ -318,12 +318,14 @@ async function deleteArticle(name) {
   await openSwitcher()
   await clickElement(
     `(() => {
-      const rows = [...document.querySelectorAll('[role="menuitem"]')]
+      const rows = [...document.querySelectorAll('[data-library-row]')]
       const row = rows.find(e => e.textContent.includes(${JSON.stringify(name)}))
-      return row ? row.querySelector('button[title="删除这篇稿件"]') : null
+      return row?.querySelector('[data-library-actions]')
     })()`,
-    `the delete button of ${name}`,
+    `actions for ${name}`,
   )
+  await waitFor(`!!document.querySelector('[data-library-delete]')`, 3000)
+  await clickElement(`document.querySelector('[data-library-delete]')`, 'delete article')
   await sleep(600)
 }
 

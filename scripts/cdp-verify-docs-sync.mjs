@@ -303,10 +303,10 @@ try {
     await sleep(600)
     for (let attempt = 0; attempt < 3; attempt++) {
       await ev(`document.querySelector('[title="切换稿件"]')?.focus()`)
-      await send('Input.dispatchKeyEvent', { type: 'keyDown', key: 'Enter', code: 'Enter' }, sessionId)
+      await send('Input.dispatchKeyEvent', { type: 'keyDown', key: 'Enter', code: 'Enter', windowsVirtualKeyCode: 13, nativeVirtualKeyCode: 13 }, sessionId)
       await send('Input.dispatchKeyEvent', { type: 'keyUp', key: 'Enter', code: 'Enter' }, sessionId)
       try {
-        await waitFor(`document.querySelector('[role="menu"]') !== null`, 1800, 'the switcher menu')
+        await waitFor(`document.querySelector('[data-library]') !== null`, 1800, 'the switcher menu')
         return
       } catch {
         await sleep(300)
@@ -326,7 +326,7 @@ try {
     for (let attempt = 0; attempt < 3; attempt++) {
       await openSwitcher()
       const focused = await ev(`(() => {
-        const item = [...document.querySelectorAll('[role="menuitem"]')].find((e) => e.textContent.includes(${JSON.stringify(name)}))
+        const item = [...document.querySelectorAll('[data-library-open]')].find((e) => e.textContent.includes(${JSON.stringify(name)}))
         if (!item) return null
         item.focus()
         item.scrollIntoView({ block: 'center' })
@@ -352,7 +352,7 @@ try {
 
   await openSwitcher()
   await clickElement(
-    `[...document.querySelectorAll('[role="menuitem"]')].find(e => e.textContent.includes('新建稿件'))`,
+    `document.querySelector('[data-library-new]')`,
     '新建稿件',
   )
   await sleep(600)
@@ -394,7 +394,7 @@ try {
   })()`, 20000, 'the editor after login')
 
   await openSwitcher()
-  const menuNames = await ev(`JSON.stringify([...document.querySelectorAll('[role="menuitem"]')].map(e => e.textContent.trim()))`)
+  const menuNames = await ev(`JSON.stringify([...document.querySelectorAll('[data-library-open]')].map(e => e.textContent.trim()))`)
   // Close the menu again with Escape.
   await send('Input.dispatchKeyEvent', { type: 'keyDown', key: 'Escape', code: 'Escape' }, sessionId)
   await send('Input.dispatchKeyEvent', { type: 'keyUp', key: 'Escape', code: 'Escape' }, sessionId)
@@ -428,7 +428,7 @@ try {
   console.log('\n=== opening a cloud article fetches its body on demand ===')
   await openSwitcher()
   await clickElement(
-    `[...document.querySelectorAll('[role="menuitem"]')].find(e => e.textContent.includes('云端稿 B'))`,
+    `[...document.querySelectorAll('[data-library-open]')].find(e => e.textContent.includes('云端稿 B'))`,
     '云端稿 B in the switcher',
   )
   const cloudShown = await waitFor(`(() => {
@@ -623,7 +623,7 @@ try {
   await send('Page.navigate', { url: appUrl }, sessionId)
   await waitFor(`window.__mopaiCodemirror !== undefined`, 20000, 'the editor after reload')
   await openSwitcher()
-  const afterReloadNames = await ev(`JSON.stringify([...document.querySelectorAll('[role="menuitem"]')].map(e => e.textContent.trim()))`)
+  const afterReloadNames = await ev(`JSON.stringify([...document.querySelectorAll('[data-library-open]')].map(e => e.textContent.trim()))`)
   await send('Input.dispatchKeyEvent', { type: 'keyDown', key: 'Escape', code: 'Escape' }, sessionId)
   await send('Input.dispatchKeyEvent', { type: 'keyUp', key: 'Escape', code: 'Escape' }, sessionId)
   check('the working copy is still listed after reload', afterReloadNames.includes('本地稿 A'), afterReloadNames.slice(0, 200))

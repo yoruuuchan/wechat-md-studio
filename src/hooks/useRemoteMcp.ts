@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState, type Dispatch, type SetStateAction } from 'react'
 import type { RemoteMcpCredentials, RemoteMcpDoc, RemoteMcpSnapshot, RemoteMcpWriteResult } from '@contracts/remote-mcp'
 import { documentHash } from '@/lib/content-hash'
+import { checkpointBeforeReplace } from '@/lib/doc-history'
 import { createDoc, type DocRecord } from '@/lib/store'
 import { remoteSyncDecision } from '@/lib/remote-mcp-sync'
 import { t } from '@/lib/i18n'
@@ -66,7 +67,7 @@ export function useRemoteMcp({ docs, activeId, setDocs }: {
       // An unreadable local body is not a comparison: it must not spawn an
       // empty "AI version" copy either.
       if (remote && local.contentLoaded !== false && remote.content !== local.content) {
-        next.push({ ...createDoc(), name: `${remote.name.slice(0, 188)}${t('mcp.version.ai')}`, content: remote.content })
+        next.push({ ...createDoc(), name: `${remote.name.slice(0, 188)}${t('mcp.version.ai')}`, content: remote.content, layout: local.layout, autoName: false })
       }
       return next
     })
@@ -111,6 +112,7 @@ export function useRemoteMcp({ docs, activeId, setDocs }: {
       const decision = remoteSyncDecision(hash, local.name, binding, remote.doc)
       if (decision === 'conflict') { markConflict(id, remote.doc); return }
       if (decision === 'apply' || decision === 'synced') {
+        if (local.content !== remote.doc.content) await checkpointBeforeReplace(live)
         applyRemote(id, remote, local)
       } else {
         setPhase({ id, value: 'saving' })
@@ -219,13 +221,16 @@ export function useRemoteMcp({ docs, activeId, setDocs }: {
         ? { ...d, remoteMcp: { id: remote.connection.id, baseHash: result.doc.hash, name: result.doc.name } } : d))
       setSnapshot({ ...remote, doc: result.doc })
     } else {
+      const before = docsRef.current.find((d) => d.id === activeId)
+      if (!before || before.remoteMcp?.id !== remote.connection.id || before.contentLoaded === false) return
+      if (before.content !== remote.doc.content) await checkpointBeforeReplace(before)
       setDocs((prev) => {
         const live = prev.find((d) => d.id === activeId)
         if (!live || live.remoteMcp?.id !== remote.connection.id) return prev
         // Keep-both takes the latest local body, including typing during the read.
         if (choice === 'remote' && (live.content !== local.content || live.name !== local.name)) return prev
         const next = prev.map((d) => d.id === activeId ? { ...d, ...remote.doc, remoteMcp: bindingOf(remote) } : d)
-        if (choice === 'both') next.push({ ...createDoc(), name: `${live.name.slice(0, 186)}${t('mcp.version.local')}`, content: live.content })
+        if (choice === 'both') next.push({ ...createDoc(), name: `${live.name.slice(0, 186)}${t('mcp.version.local')}`, content: live.content, layout: live.layout, autoName: false })
         return next
       })
       setSnapshot(remote)

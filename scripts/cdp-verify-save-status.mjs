@@ -212,8 +212,8 @@ try {
   const switchArticle = async (name, id) => {
     await closeDetails()
     await keyboardActivate(`document.querySelector('[title="切换稿件"]')`)
-    await waitFor(`!!document.querySelector('[role=menu]')`, 'article switcher')
-    await keyboardActivate(`[...document.querySelectorAll('[role=menuitem]')].find(el=>el.textContent.startsWith(${JSON.stringify(name)}))`)
+    await waitFor(`!!document.querySelector('[data-library]')`, 'article switcher')
+    await keyboardActivate(`[...document.querySelectorAll('[data-library-open]')].find(el=>el.textContent.startsWith(${JSON.stringify(name)}))`)
     await waitFor(`document.querySelector('[data-save-status]')?.dataset.saveDoc===${JSON.stringify(id)}`, 'selected article')
   }
   const stored = (id) => evaluate(`new Promise((resolve,reject)=>{const request=indexedDB.open('mopai');request.onerror=()=>reject(request.error);request.onsuccess=()=>{const db=request.result;const read=db.transaction('bodies','readonly').objectStore('bodies').get(${JSON.stringify(id)});read.onsuccess=()=>{resolve(read.result??null);db.close()};read.onerror=()=>{reject(read.error);db.close()}}})`)
@@ -302,8 +302,10 @@ try {
   await evaluate(`Object.defineProperty(IDBTransaction.prototype,'oncomplete',window.__u01Complete);true`)
 
   await keyboardActivate(`document.querySelector('[title="切换稿件"]')`)
-  await waitFor(`!!document.querySelector('[role=menu]')`, 'delete switcher')
-  await click(`[...document.querySelectorAll('[role=menuitem]')].find(el=>el.textContent.startsWith('U01 A')).querySelector('button[title="删除这篇稿件"]')`)
+  await waitFor(`!!document.querySelector('[data-library]')`, 'delete switcher')
+  await click(`[...document.querySelectorAll('[data-library-open]')].find(el=>el.textContent.startsWith('U01 A')).closest('li').querySelector('[data-library-actions]')`)
+  await waitFor(`!!document.querySelector('[data-library-delete]')`, 'article actions')
+  await click(`document.querySelector('[data-library-delete]')`)
   await keypress('Escape')
   await waitFor(`[...document.querySelectorAll('[data-sonner-toast] button')].some(button=>button.textContent==='撤销')`, 'undo action')
   await keyboardActivate(`[...document.querySelectorAll('[data-sonner-toast] button')].find(button=>button.textContent==='撤销')`)

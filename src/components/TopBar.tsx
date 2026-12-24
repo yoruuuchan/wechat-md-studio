@@ -8,7 +8,7 @@ import {
 } from '@/components/ui/dropdown-menu'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { PanelRightOpen } from 'lucide-react'
-import type { DocRecord } from '@/lib/store'
+import { DocLibrary, type LibraryProps } from '@/components/DocLibrary'
 import { REPO_URL } from '@/lib/brand'
 import { MOTION_URL } from '@/lib/motion'
 import { YoruMark } from '@/components/YoruMark'
@@ -18,16 +18,9 @@ import type { ArticleSaveStatus } from '@/lib/save-status'
 
 export type EditorMode = 'wechat' | 'cards' | 'long'
 
-interface Props {
-  docs: DocRecord[]
-  activeId: string
+interface Props extends LibraryProps {
   docName: string
   onRename: (name: string) => void
-  onSelectDoc: (id: string) => void
-  onCreateDoc: () => void
-  /** Open a fresh copy of the syntax-showcase article. */
-  onCreateSample: () => void
-  onDeleteDoc: (id: string) => void
   saveStatus: ArticleSaveStatus | null
   /** The browser holds the open article's real body; actions that hand it out work. */
   readable: boolean
@@ -359,42 +352,7 @@ export default function TopBar(p: Props) {
               className={`w-full min-w-0 bg-transparent py-1 text-[13px] text-ink-1 text-ellipsis outline-none placeholder:text-ink-4 disabled:cursor-not-allowed disabled:text-ink-4 ${p.phone ? '!px-0' : 'px-1.5'}`}
               title={blockedReason ?? t('topbar.docNameTitle')}
             />
-            <DropdownMenu>
-              <DropdownMenuTrigger className="shrink-0 rounded-r-lg px-1.5 py-1 outline-none" title={t('topbar.switchDoc')}>
-                <svg width="10" height="6" viewBox="0 0 10 6" fill="none" className="text-ink-3">
-                  <path d="M1 1l4 4 4-4" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" />
-                </svg>
-              </DropdownMenuTrigger>
-              <DropdownMenuContent align="start" className="ya-pop w-64 border-none">
-                {p.docs.map((d) => (
-                  <DropdownMenuItem key={d.id} onSelect={() => p.onSelectDoc(d.id)} className="flex items-center justify-between gap-2 rounded-lg">
-                    <span className="truncate">{d.name || t('common.unnamedDoc')}</span>
-                    <span className="ml-auto flex shrink-0 items-center gap-1">
-                      {d.id === p.activeId && <span className="ya-dot" style={{ background: 'var(--primary-500)' }} />}
-                      {p.docs.length > 1 && (
-                        <button
-                          onClick={(e) => {
-                            e.stopPropagation()
-                            // No confirm here: the delete is reversible via the undo toast.
-                            p.onDeleteDoc(d.id)
-                          }}
-                          className="ya-link-btn danger"
-                          title={t('topbar.deleteDoc')}
-                        >
-                          {t('common.delete')}
-                        </button>
-                      )}
-                    </span>
-                  </DropdownMenuItem>
-                ))}
-                <DropdownMenuSeparator />
-                <DropdownMenuItem onSelect={p.onCreateDoc} className="rounded-lg">{t('topbar.newDoc')}</DropdownMenuItem>
-                <DropdownMenuItem onSelect={p.onCreateSample} className="rounded-lg">
-                  {t('topbar.newSample')}
-                  <span className="ml-auto text-[11px] text-ink-3">{t('topbar.newSampleHint')}</span>
-                </DropdownMenuItem>
-              </DropdownMenuContent>
-            </DropdownMenu>
+            <DocLibrary {...p} />
           </div>
           <div
             aria-hidden={p.motion ? true : undefined}

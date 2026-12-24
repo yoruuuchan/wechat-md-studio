@@ -393,7 +393,7 @@ try {
   }
   const openSwitcher = async () => {
     await clickElement(`document.querySelector('[title="切换稿件"]')`, 'the article switcher')
-    await waitFor(`document.querySelector('[role="menu"]') !== null`, 5000, 'the switcher menu')
+    await waitFor(`document.querySelector('[data-library]') !== null`, 5000, 'the switcher menu')
   }
   const typeAtStart = (text) => ev(`(() => {
     const v = window.__mopaiCodemirror
@@ -544,7 +544,7 @@ try {
   await waitHeldUpload()
   await waitFor(`document.querySelector('[role="dialog"]') === null`, 5000, 'the closed framing dialog')
   await openSwitcher()
-  await clickElement(`[...document.querySelectorAll('[role="menuitem"]')].find(e => e.textContent.includes('新建稿件'))`, 'new article')
+  await clickElement(`document.querySelector('[data-library-new]')`, 'new article')
   await waitText((t) => !t.includes('A_TAIL'))
   await setDoc('B_BODY')
   await setDocName('SLOT-B')

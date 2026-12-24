@@ -153,6 +153,10 @@ try {
   const write = (client, content, baseHash) => client.callTool({ name: 'update_current_document', arguments: { content, baseHash } })
 
   await send('Page.navigate', { url: appUrl }, sessionId)
+  await waitFor(`window.__mopaiCodemirror && document.querySelector('[data-library-trigger]')`, 'editor ready')
+  await click(select('[data-library-trigger]'))
+  await waitFor(`document.querySelector('[data-library-sample]')`, 'sample article action')
+  await click(select('[data-library-sample]'))
   await waitFor(`window.__mopaiCodemirror?.state.doc.length > 100 && localStorage.getItem('mopai.active.v1')`, 'hydrated editor')
   await ev(`(() => {
     localStorage.setItem('mopai.theme.v1','akari')
@@ -202,6 +206,19 @@ try {
   const aiText = initial + '\nAI 第一次修改。\n'
   check('AI CAS write succeeds', !(await write(client, aiText, first.doc.hash)).isError)
   await waitFor(`window.__mopaiCodemirror.state.doc.toString().includes('AI 第一次修改')`, 'AI → browser')
+  if (!publicUrl) {
+    const beforeAI = await ev(`new Promise((resolve, reject) => {
+      const request = indexedDB.open('reed.history')
+      request.onerror = () => reject(request.error)
+      request.onsuccess = () => {
+        const db = request.result
+        const read = db.transaction('versions').objectStore('versions').index('byDoc').getAll(${JSON.stringify(id)})
+        read.onsuccess = () => { db.close(); resolve(read.result.find(row => row.kind === 'remote')) }
+        read.onerror = () => reject(read.error)
+      }
+    })`)
+    check('AI replacement preserved the browser article without a lease', beforeAI?.content === initial && !('remoteMcp' in beforeAI))
+  }
   check('AI → browser auto sync', await editor() === aiText)
   const browserText = aiText + '\n浏览器精修。\n'
   await edit(browserText)
@@ -255,8 +272,8 @@ try {
   }
 
   await click(select('[title="切换稿件"]'))
-  await waitFor(`document.querySelector('[role="menu"]')`, 'document switcher')
-  await click(`[...document.querySelectorAll('[role="menuitem"]')].find(e=>e.textContent.includes('新建稿件'))`)
+  await waitFor(`document.querySelector('[data-library]')`, 'document switcher')
+  await click(`document.querySelector('[data-library-new]')`)
   await sleep(400)
   const secondText = '第二篇本机稿，尚未授权给 AI。'
   await edit(secondText)
@@ -265,8 +282,8 @@ try {
   await sleep(800)
   check('switching documents does not broaden the token scope', await editor() === secondText && !(await ev(`Boolean(document.querySelector('[data-mcp-editor-status]'))`)))
   await click(select('[title="切换稿件"]'))
-  await waitFor(`document.querySelector('[role="menu"]')`, 'switch back')
-  await click(`[...document.querySelectorAll('[role="menuitem"]')].find(e=>e.textContent.startsWith(${JSON.stringify(first.doc.name)}) && !e.textContent.includes('（本机版本）'))`)
+  await waitFor(`document.querySelector('[data-library]')`, 'switch back')
+  await click(`[...document.querySelectorAll('[data-library-open]')].find(e=>e.textContent.startsWith(${JSON.stringify(first.doc.name)}) && !e.textContent.includes('（本机版本）'))`)
   await waitFor(`window.__mopaiCodemirror.state.doc.toString().includes('AI 继续编辑授权的第一篇')`, 'original scoped article catches up')
   check('switching back catches up the authorized article', await activeId() === id)
 

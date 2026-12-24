@@ -4,6 +4,7 @@ import { Toaster, toast } from 'sonner'
 import { trpc } from '@/providers/trpc'
 import { useAuth } from '@/hooks/useAuth'
 import { copyPlain } from '@/lib/clipboard'
+import { deleteVersions } from '@/lib/doc-history'
 import { loadActiveId, loadDocs, readLocalRestoreBase, saveActiveId, saveLocalDocs, hasCloudCopy, type DocRecord } from '@/lib/store'
 import { LOCAL_RESTORE, mergeLocalCommit } from '@/lib/local-docs'
 import { UNDO_DELETE_MS } from '@/hooks/useDocs'
@@ -224,7 +225,8 @@ export default function Drafts() {
     }
   }
   const purgeBin = async (id: string, name: string) => {
-    if (!window.confirm(t('drafts.purgeConfirm', { name: name || t('common.unnamedDoc') }))) return
+    const live = localDocs?.some(doc => doc.id === id && !doc.deletedAt)
+    if (!window.confirm(t(live ? 'drafts.purgeConfirm' : 'library.purge', { name: name || t('common.unnamedDoc') }))) return
     const local = localTrashById.get(id) ?? null
     // An account row may still exist even when the local copy has no cloud hash
     // any more; only a purely local article can be purged locally alone.
@@ -238,7 +240,9 @@ export default function Drafts() {
     }
     if (local && !(await rewriteLocal((ds) => ds.filter((d) => d.id !== id)))) {
       toast.error(t('drafts.purgeFailed'))
+      return
     }
+    if (localDocs && !live) await deleteVersions(id).catch(() => toast.error(t('history.purgeError')))
   }
 
   const items = useMemo(() => {

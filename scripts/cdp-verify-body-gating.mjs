@@ -405,7 +405,7 @@ try {
   })`)
 
   // ---------- menu helpers (Radix needs pointer events, not just .click()) ----------
-  const isMenuOpen = () => evaluate(`Boolean(document.querySelector('[role="menu"]'))`)
+  const isMenuOpen = () => evaluate(`Boolean(document.querySelector('[data-library], [role="menu"]'))`)
   const pointerToggle = (elementExpression) => evaluate(`(() => {
     const el = ${elementExpression}
     if (!el) return 'missing'
@@ -417,7 +417,7 @@ try {
     if (await isMenuOpen()) return
     const opened = await pointerToggle(`document.querySelector('[data-doc-name-group] button')`)
     if (opened !== 'ok') throw new Error(`no article switcher trigger: ${opened}`)
-    await waitFor(`Boolean(document.querySelector('[role="menu"]'))`, 'article switcher menu', 8_000)
+    await waitFor(`Boolean(document.querySelector('[data-library]'))`, 'article switcher menu', 8_000)
   }
   const openSwitcherWhileCheck = async () => {
     const opened = await evaluate(`(() => {
@@ -438,7 +438,7 @@ try {
       window.__swallowNextPointerDown = true
       try {
         trigger.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, button: 0, pointerType: 'mouse' }))
-        trigger.dispatchEvent(new PointerEvent('pointerup', { bubbles: true, button: 0, pointerType: 'mouse' }))
+        trigger.click()
       } finally {
         window.__swallowNextPointerDown = false
       }
@@ -446,15 +446,15 @@ try {
     })()`)
     if (opened !== 'ok') throw new Error(`could not open the switcher over the check: ${opened}`)
     try {
-      await waitFor(`Boolean(document.querySelector('[role="menu"]'))`, 'switcher over the publish check', 4_000)
+      await waitFor(`Boolean(document.querySelector('[data-library]'))`, 'switcher over the publish check', 4_000)
     } catch {
       // Radix may need a click on top of the pointerdown in this state.
       await evaluate(`document.querySelector('[data-doc-name-group] button')?.click()`)
-      await waitFor(`Boolean(document.querySelector('[role="menu"]'))`, 'switcher over the publish check (click)', 8_000)
+      await waitFor(`Boolean(document.querySelector('[data-library]'))`, 'switcher over the publish check (click)', 8_000)
     }
   }
   const clickMenuItem = (text) => evaluate(`(() => {
-    const item = [...document.querySelectorAll('[role="menuitem"]')].find((el) => el.textContent.includes(${JSON.stringify(text)}))
+    const item = [...document.querySelectorAll('[data-library-open]')].find((el) => el.textContent.includes(${JSON.stringify(text)}))
     if (!item) return 'missing'
     item.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, button: 0 }))
     item.dispatchEvent(new PointerEvent('pointerup', { bubbles: true, button: 0 }))

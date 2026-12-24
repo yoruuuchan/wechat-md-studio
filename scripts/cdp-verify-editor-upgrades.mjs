@@ -123,6 +123,10 @@ if (accessKey) {
 
 console.log('=== editor boots ===')
 check('CodeMirror view is exposed', await evaluate(`!!window.__mopaiCodemirror`))
+await evaluate(`document.querySelector('[data-library-trigger]').click()`)
+await sleep(300)
+await evaluate(`document.querySelector('[data-library-sample]').click()`)
+await sleep(600)
 const docText = await evaluate(`window.__mopaiCodemirror.state.doc.toString()`)
 check('the sample article is loaded', docText.includes('欢迎使用芦苇'), `len=${docText.length}`)
 check(
@@ -470,13 +474,13 @@ const undoResult = await evaluate(`(async () => {
   trigger.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true }))
   trigger.click()
   await new Promise(r => setTimeout(r, 600))
-  const items = [...document.querySelectorAll('[role=menuitem]')]
+  const items = [...document.querySelectorAll('[data-library-open]')]
   const names = items.map(i => i.textContent.trim())
   if (items.length < 1) return JSON.stringify({ error: 'empty menu', names })
   // Pick the blank-article entry by label, not by position: the menu has grown a
   // second creation entry (新建示例稿) after it, so "the last item" silently
   // became "another copy of the sample".
-  const blank = items.find(i => i.textContent.trim() === '新建稿件')
+  const blank = document.querySelector('[data-library-new]')
   if (!blank) return JSON.stringify({ error: 'no 新建稿件 entry in the menu', names })
   blank.click()
   await new Promise(r => setTimeout(r, 1200))

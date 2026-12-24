@@ -131,16 +131,16 @@ async function page(context, silence = false) {
   }
   const menu = async () => {
     await click(`document.querySelector('[title="切换稿件"]')`)
-    await until('!!document.querySelector(\'[role="menu"]\')', 'article menu')
+    await until('!!document.querySelector(\'[data-library]\')', 'article menu')
   }
   const select = async (name) => {
     await menu()
-    await click(`[...document.querySelectorAll('[role="menuitem"]')].find(node => node.querySelector('span')?.textContent.trim() === ${JSON.stringify(name)})`)
+    await click(`[...document.querySelectorAll('[data-library-open]')].find(node => node.querySelector('span')?.textContent.trim() === ${JSON.stringify(name)})`)
     await until('!!window.__mopaiCodemirror', 'selected article')
   }
   const create = async (name, text) => {
     await menu()
-    await click(`[...document.querySelectorAll('[role="menuitem"]')].find(node => node.textContent.trim() === '新建稿件')`)
+    await click(`document.querySelector('[data-library-new]')`)
     await sleep(100)
     await ev(`(() => {
       const input = document.querySelector('input[placeholder="未命名稿件"]');
@@ -255,7 +255,9 @@ try {
 
   await scenario(async (a, b) => {
     await a.menu()
-    await a.click(`[...document.querySelectorAll('[role="menuitem"]')].find(node => node.querySelector('span')?.textContent.trim() === 'R04 shared')?.querySelector('button')`)
+    await a.click(`[...document.querySelectorAll('[data-library-open]')].find(node => node.querySelector('span')?.textContent.trim() === 'R04 shared')?.closest('li').querySelector('[data-library-actions]')`)
+    await a.until(`!!document.querySelector('[data-library-delete]')`, 'article actions')
+    await a.click(`document.querySelector('[data-library-delete]')`)
     await sleep(350)
     await b.edit('EDIT_AFTER_OTHER_TAB_DELETED')
     await sleep(600)
@@ -305,7 +307,9 @@ try {
   ]) {
     await scenario(async (a, b) => {
       await a.menu()
-      await a.click(`[...document.querySelectorAll('[role="menuitem"]')].find(node => node.querySelector('span')?.textContent.trim() === 'R04 shared')?.querySelector('button')`)
+      await a.click(`[...document.querySelectorAll('[data-library-open]')].find(node => node.querySelector('span')?.textContent.trim() === 'R04 shared')?.closest('li').querySelector('[data-library-actions]')`)
+      await a.until(`!!document.querySelector('[data-library-delete]')`, 'article actions')
+      await a.click(`document.querySelector('[data-library-delete]')`)
       await a.until(`new Promise(resolve=>{const r=indexedDB.open('mopai');r.onsuccess=()=>{const db=r.result;const q=db.transaction('bodies').objectStore('bodies').get('shared');q.onsuccess=()=>{resolve(Boolean(q.result?.metadata?.deletedAt));db.close()}}})`, `${label} local soft deletion`)
       await a.call('Page.navigate', { url: `${APP}/drafts` })
       await a.until(`[...document.querySelectorAll('li')].some(node=>node.innerText.includes('R04 shared'))`, `${label} trash row`)

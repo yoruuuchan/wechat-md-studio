@@ -72,11 +72,11 @@ const fire = (expression) => {
 const openDocMenu = () => ev(`(() => {
   const t = document.querySelector('[title="切换稿件"]')
   if (!t) return 'no trigger'
-  t.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, cancelable: true }))
+  t.click()
   return 'opened'
 })()`)
 const menuItem = (text) => ev(`(() => {
-  const items = [...document.querySelectorAll('[role="menuitem"], [role="menu"] button')]
+  const items = [...document.querySelectorAll('[data-library-new]')]
   const hit = items.find(i => i.innerText.includes(${JSON.stringify(text)}))
   if (!hit) return 'missing:' + items.map(i => i.innerText).join('|')
   hit.click()
@@ -91,13 +91,18 @@ await openDocMenu()
 await sleep(400)
 check('the switcher opens', (await menuItem('新建')).startsWith('clicked'), '')
 await sleep(800)
-const names = await ev(`JSON.stringify(JSON.parse(localStorage.getItem('mopai.docs.v1')).map(d => d.name))`)
+const names = await ev(`JSON.stringify(JSON.parse(localStorage.getItem('mopai.index.v2')).docs.map(d => d.name))`)
 check('two articles exist locally', JSON.parse(names).length === 2, names)
 
 await openDocMenu()
 await sleep(400)
+const openActions = async () => {
+  await ev(`document.querySelector('[data-library-actions]').dispatchEvent(new PointerEvent('pointerdown', { bubbles: true }))`)
+  await sleep(350)
+}
+await openActions()
 const del = await ev(`(() => {
-  const b = document.querySelector('button[title="删除这篇稿件"]')
+  const b = document.querySelector('[data-library-delete]')
   if (!b) return 'no delete button'
   b.click()
   return 'clicked'
@@ -106,7 +111,7 @@ check('the delete button is there once two docs exist', del === 'clicked', del)
 await sleep(600)
 check('the toast says where it went', await ev(`document.body.innerText.includes('已移入回收站')`), '')
 const afterDelete = await ev(`(() => {
-  const all = JSON.parse(localStorage.getItem('mopai.docs.v1'))
+  const all = JSON.parse(localStorage.getItem('mopai.index.v2')).docs
   return JSON.stringify({ live: all.filter(d => !d.deletedAt).length, trashed: all.filter(d => d.deletedAt).length })
 })()`)
 check('one live and one trashed in the local store', JSON.parse(afterDelete).live === 1 && JSON.parse(afterDelete).trashed === 1, afterDelete)
@@ -116,7 +121,7 @@ await send('Page.navigate', { url: `${appUrl}drafts` }, sessionId)
 await sleep(1500)
 const bin = await ev(`(() => {
   const t = document.body.innerText
-  return JSON.stringify({ hasBin: t.includes('回收站'), hasLoginWall: t.includes('草稿箱需要登录') })
+  return JSON.stringify({ hasBin: t.includes('回收站'), hasLoginWall: t.includes('站长登录') })
 })()`)
 const b = JSON.parse(bin)
 check('the wall still explains the archive', b.hasLoginWall === true, bin)
@@ -132,7 +137,7 @@ const restored = await ev(`(() => {
 check('the restore button works', restored === 'clicked', restored)
 await sleep(600)
 const afterRestore = await ev(`(() => {
-  const all = JSON.parse(localStorage.getItem('mopai.docs.v1'))
+  const all = JSON.parse(localStorage.getItem('mopai.index.v2')).docs
   return JSON.stringify({ live: all.filter(d => !d.deletedAt).length, trashed: all.filter(d => d.deletedAt).length })
 })()`)
 check('both articles are live again', JSON.parse(afterRestore).live === 2 && JSON.parse(afterRestore).trashed === 0, afterRestore)
@@ -143,7 +148,8 @@ await send('Page.navigate', { url: appUrl }, sessionId)
 await sleep(2500)
 await openDocMenu()
 await sleep(400)
-await ev(`document.querySelector('button[title="删除这篇稿件"]').click()`)
+await openActions()
+await ev(`document.querySelector('[data-library-delete]').click()`)
 await sleep(600)
 await send('Page.navigate', { url: `${appUrl}drafts` }, sessionId)
 await sleep(1500)
@@ -160,7 +166,7 @@ const asked = await ev(`String(window.__confirmed)`)
 check('purging asks first', asked.includes('彻底删除'), asked)
 await sleep(600)
 const afterPurge = await ev(`(() => {
-  const all = JSON.parse(localStorage.getItem('mopai.docs.v1'))
+  const all = JSON.parse(localStorage.getItem('mopai.index.v2')).docs
   return JSON.stringify({ live: all.filter(d => !d.deletedAt).length, trashed: all.filter(d => d.deletedAt).length })
 })()`)
 check('the purged article is really gone', JSON.parse(afterPurge).live === 1 && JSON.parse(afterPurge).trashed === 0, afterPurge)

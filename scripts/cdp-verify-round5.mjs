@@ -145,12 +145,12 @@ const openDocMenu = () =>
   evaluate(`(() => {
     const t = [...document.querySelectorAll('header button')].find(b => b.title === '切换稿件')
     if (!t) return 'no-trigger'
-    t.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, button: 0 }))
+    t.click()
     return 'ok'
   })()`)
 
 const menuItems = () =>
-  evaluate(`[...document.querySelectorAll('[role=menuitem]')].map(m => m.textContent.trim())`)
+  evaluate(`[...document.querySelectorAll('[data-library-open]')].map(m => m.textContent.trim())`)
 
 const toastTexts = () =>
   evaluate(`[...document.querySelectorAll('[data-sonner-toast]')].map(t => t.textContent.slice(0, 90))`)
@@ -216,6 +216,11 @@ if (!ready) {
   chrome.kill()
   process.exit(1)
 }
+
+await openDocMenu()
+await sleep(400)
+await evaluate(`document.querySelector('[data-library-sample]').click()`)
+await sleep(500)
 
 // ==== A. carousel batch upload, distinct captions ==========================
 console.log('\n=== A: batch upload into a carousel with three DIFFERENT captions ===')
@@ -290,7 +295,7 @@ console.log('\n=== B: delete a doc, then undo it ===')
 console.log('  open menu:', await openDocMenu())
 await sleep(600)
 const created = await evaluate(`(() => {
-  const item = [...document.querySelectorAll('[role=menuitem]')].find(el => el.textContent.trim().startsWith('新建'))
+  const item = document.querySelector('[data-library-new]')
   if (!item) return 'no-item'
   item.click()
   return 'clicked'
@@ -304,18 +309,20 @@ console.log('  docs in menu:', JSON.stringify(menuNames))
 check('B', 'a second doc exists so delete is offered', Array.isArray(menuNames) && menuNames.length >= 2)
 
 const del = await evaluate(`(() => {
-  const items = [...document.querySelectorAll('[role=menuitem]')]
+  const items = [...document.querySelectorAll('[data-library-open]')]
   for (const it of items) {
     if (!it.textContent.includes('示例稿')) continue
-    const btn = [...it.querySelectorAll('button')].find(b => b.textContent.trim() === '删除')
-    if (btn) { btn.click(); return 'clicked: ' + it.textContent.slice(0, 20) }
+    const btn = it.closest('li').querySelector('[data-library-actions]')
+    if (btn) { btn.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true })); return 'clicked: ' + it.textContent.slice(0, 20) }
   }
   return 'no-delete-button'
 })()`)
+await sleep(350)
+await evaluate(`document.querySelector('[data-library-delete]').click()`)
 check('B', 'delete button clicked on the carousel doc', String(del).startsWith('clicked'), String(del))
 await sleep(800)
 const toastText = (await toastTexts()).join('|')
-check('B', 'undo toast appeared', toastText.includes('已删除') && toastText.includes('撤销'), toastText.slice(0, 80))
+check('B', 'undo toast appeared', toastText.includes('已移入回收站') && toastText.includes('撤销'), toastText.slice(0, 80))
 // Menu should no longer list the doc.
 await openDocMenu()
 await sleep(500)
@@ -395,7 +402,7 @@ await sleep(4500)
 await openDocMenu()
 await sleep(600)
 const switched = await evaluate(`(() => {
-  const item = [...document.querySelectorAll('[role=menuitem]')].find(el => el.textContent.includes('复活测试'))
+  const item = [...document.querySelectorAll('[data-library-open]')].find(el => el.textContent.includes('复活测试'))
   if (!item) return 'no-item'
   item.click()
   return 'clicked'
