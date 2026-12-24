@@ -5,7 +5,7 @@ import { Dialog, DialogContent, DialogTitle, DialogTrigger } from '@/components/
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { useDocumentHistory } from '@/hooks/useDocumentHistory'
 import { useI18n } from '@/hooks/useI18n'
-import { copyArticle, deleteVersions } from '@/lib/doc-history'
+import { copyArticle } from '@/lib/doc-history'
 import { DOC_FAVORITES_KEY, articleMatches, articleStats, readDocFavorites } from '@/lib/doc-library'
 import { toggleId } from '@/lib/favorites'
 import type { DocRecord } from '@/lib/store'
@@ -112,11 +112,10 @@ function LibraryContent(p: LibraryProps & { close: () => void }) {
         toast.error(t('drafts.purgeFailed'))
         return
       }
-      // A deleted cloud row can coexist with a live local working copy.
+      // The owning hook removes history only after the local purge commits.
       if (!p.docs.some(other => other.id === doc.id)) {
         const favorites = readDocFavorites()
         if (favorites.includes(doc.id)) updateStars(favorites.filter(id => id !== doc.id))
-        await deleteVersions(doc.id).catch(() => toast.error(t('history.purgeError')))
       }
       setPurge(undefined)
     } finally {

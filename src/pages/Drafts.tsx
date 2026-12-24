@@ -174,7 +174,7 @@ export default function Drafts() {
     const result = await saveLocalDocs(next, loadActiveId(), current)
     if (!result.ok) return false
     setLocalDocs(mergeLocalCommit(next, next, result.commit))
-    return true
+    return result.commit
   }
   const localTrash = (localDocs ?? []).filter((d) => d.deletedAt)
   const localTrashById = new Map(localTrash.map((d) => [d.id, d]))
@@ -238,11 +238,19 @@ export default function Drafts() {
         return
       }
     }
-    if (local && !(await rewriteLocal((ds) => ds.filter((d) => d.id !== id)))) {
-      toast.error(t('drafts.purgeFailed'))
-      return
+    if (local) {
+      const commit = await rewriteLocal(ds => ds.filter(d => d.id !== id))
+      // A newer edit in another tab can cause the transaction to keep this row.
+      if (!commit || !commit.removed.includes(id) || commit.docs.some(doc => doc.id === id)) {
+        toast.error(t('drafts.purgeFailed'))
+        return
+      }
+    } else {
+      // A cloud-only bin entry may now have a local working copy in another tab.
+      const current = await loadDocs({ trackBase: false })
+      if (current.bodyReadFailed || current.docs.some(doc => doc.id === id)) return
     }
-    if (localDocs && !live) await deleteVersions(id).catch(() => toast.error(t('history.purgeError')))
+    await deleteVersions(id).catch(() => toast.error(t('history.purgeError')))
   }
 
   const items = useMemo(() => {
