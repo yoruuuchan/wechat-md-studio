@@ -1,11 +1,13 @@
+import type { EditionMode } from '@contracts/edition'
+import { sharedText } from '@/lib/edition-lease'
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import type { useRemoteMcp } from '@/hooks/useRemoteMcp'
 import type { DocRecord } from '@/lib/store'
 import { copyAiText } from './AiWritingDialog'
 import { useI18n } from '@/hooks/useI18n'
 
-export default function RemoteMcpDialog({ open, onOpenChange, doc, remote }: {
-  open: boolean; onOpenChange: (open: boolean) => void; doc?: DocRecord | null; remote: ReturnType<typeof useRemoteMcp>
+export default function RemoteMcpDialog({ open, onOpenChange, doc, remote, target }: {
+  target?: EditionMode; open: boolean; onOpenChange: (open: boolean) => void; doc?: DocRecord | null; remote: ReturnType<typeof useRemoteMcp>
 }) {
   const { t, lang } = useI18n()
   const PHASE = {
@@ -21,6 +23,8 @@ export default function RemoteMcpDialog({ open, onOpenChange, doc, remote }: {
     'reed-current': { type: 'http', url: endpoint, headers: { Authorization: `Bearer ${credentials.token}` } },
   } }, null, 2) : ''
   const connected = Boolean(doc?.remoteMcp)
+  const scope = connected ? doc?.remoteMcp?.edition?.mode : target
+  const name = scope ? t(`topbar.mode.${scope}`) : t('versionTools.doc')
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="max-h-[90vh] overflow-y-auto !bg-surface-base sm:max-w-2xl">
@@ -31,13 +35,15 @@ export default function RemoteMcpDialog({ open, onOpenChange, doc, remote }: {
           </DialogDescription>
         </DialogHeader>
         <p className="text-[13px] leading-relaxed text-ink-2">
-          {t('mcp.intro')}
+          {scope ? t('versionTools.mcpHelp') : t('mcp.intro')}
         </p>
+        {scope && <strong className="text-sm text-brand" data-mcp-version={scope}>{t('versionTools.mcpScope', { name })}</strong>}
+        {connected && target && scope !== target && <p role="alert" className="text-xs text-warn-700">{t('versionTools.activeMcp', { name })}</p>}
         {!connected ? (
           <div className="ya-well space-y-3 p-4">
             <p className="text-[12px] text-ink-3">{t('mcp.createNote')}</p>
-            <button data-mcp-create disabled={!doc || doc.contentLoaded === false || remote.busy} onClick={() => void remote.create()} className="ya-btn ya-btn-primary">
-              {remote.busy ? t('mcp.creating') : t('mcp.create')}
+            <button data-mcp-create disabled={!doc || doc.contentLoaded === false || remote.busy} onClick={() => void remote.create(target)} className="ya-btn ya-btn-primary">
+              {remote.busy ? t('mcp.creating') : t(scope ? 'versionTools.mcpAction' : 'mcp.create')}
             </button>
           </div>
         ) : (
@@ -83,7 +89,7 @@ export default function RemoteMcpDialog({ open, onOpenChange, doc, remote }: {
             <p className="text-[13px] font-medium text-warn-700">{t('mcp.conflict.title')}</p>
             <div className="grid gap-3 sm:grid-cols-2">
               <label className="space-y-1 text-[12px] text-ink-3">{t('mcp.conflict.local')}
-                <textarea aria-label={t('mcp.aria.localConflict')} readOnly value={doc?.content.slice(0, 20_000) || ''} className="ya-input !h-40 w-full !py-3 !text-[12px]" />
+                <textarea aria-label={t('mcp.aria.localConflict')} readOnly value={doc ? sharedText(doc).slice(0, 20_000) : ''} className="ya-input !h-40 w-full !py-3 !text-[12px]" />
               </label>
               <label className="space-y-1 text-[12px] text-ink-3">{t('mcp.conflict.remote')}
                 <textarea aria-label={t('mcp.aria.remoteConflict')} readOnly value={remote.conflict.content.slice(0, 20_000)} className="ya-input !h-40 w-full !py-3 !text-[12px]" />

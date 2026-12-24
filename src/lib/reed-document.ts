@@ -1,3 +1,6 @@
+import { footerSchema, layoutTexts } from '@contracts/brand'
+import { editionsSchema, mapEditionText } from '@contracts/edition'
+import { typographySchema } from '@contracts/typography'
 import { z } from 'zod'
 import { isSafeColor } from './card-template-format'
 import { parseMarkdown } from './parse'
@@ -30,6 +33,9 @@ const layout = z.object({
   card: z.object({ template: key, ratio: z.string().max(16), background: key }).optional(),
   long: z.object({ template: key, variant: key, width: z.number(), format: key }).optional(),
   picks: z.record(key, pick).optional(),
+  typography: typographySchema.optional(),
+  footer: footerSchema.optional(),
+  editions: editionsSchema.optional(),
 }).transform((value) => {
   if (value.picks) {
     // Older sessions may hold picks for every template on this device.
@@ -66,7 +72,7 @@ export function resources(docs: ReedDocument[]) {
   const templates = new Set<string>()
   for (const doc of docs) {
     for (const id of templatesOf(doc)) templates.add(id)
-    const items = materials(doc.content)
+    const items = [doc.content, ...new Set(layoutTexts(doc.layout))].flatMap(materials)
     if (items.length > 2048) throw new ReedError('limit')
     for (const { src } of items) {
       if (src && !src.startsWith('data:')) images.add(src)
@@ -90,13 +96,34 @@ export function restoreReferences(
     }
   }
   if (!images.size) return
+  const mapText = (text: string) => rewriteImageDestinations(text, images)
+  doc.content = mapText(doc.content)
+  if (value) Object.assign(value, rewriteLayoutImages(value, images))
+}
+
+export function rewriteLayoutImages<T extends Pick<NonNullable<ReedDocument['layout']>, 'editions' | 'footer'>>(
+  value: T, images: ReadonlyMap<string, string>,
+): T {
+  const address = (src: string) => images.get(src) ?? src
+  const text = (s: string) => rewriteImageDestinations(s, images)
+  const next = { ...value }
+  if (value.editions) next.editions = mapEditionText(value.editions, text, address)
+  if (value.footer) {
+    const f = value.footer
+    next.footer = { ...f, image: f.image && address(f.image), follow: f.follow && text(f.follow),
+      recommendations: f.recommendations && text(f.recommendations) }
+  }
+  return next
+}
+
+export function rewriteImageDestinations(content: string, images: ReadonlyMap<string, string>) {
   const replacements = []
-  for (const item of materials(doc.content)) {
+  for (const item of materials(content)) {
     const target = images.get(item.src)
     if (!target) continue
-    const span = locateImage(doc.content, item.alt, item.occurrence)
+    const span = locateImage(content, item.alt, item.occurrence)
     if (!span) throw new ReedError('invalid')
-    const dest = /^(\s*<?)([^\s>]+)/.exec(doc.content.slice(span.openEnd, span.end))
+    const dest = /^(\s*<?)([^\s>]+)/.exec(content.slice(span.openEnd, span.end))
     if (!dest) throw new ReedError('invalid')
     const ref = reedImageRef(item.src)
     if (dest[2] !== item.src && (!ref || reedImageRef(dest[2]) !== ref)) throw new ReedError('invalid')
@@ -106,9 +133,10 @@ export function restoreReferences(
   let text = ''
   let cursor = 0
   for (const { from, to, target } of replacements) {
-    text += doc.content.slice(cursor, from) + target
+    text += content.slice(cursor, from) + target
     cursor = to
   }
-  doc.content = text + doc.content.slice(cursor)
-  if (doc.content.length > 2_000_000) throw new ReedError('limit')
+  content = text + content.slice(cursor)
+  if (content.length > 2_000_000) throw new ReedError('limit')
+  return content
 }

@@ -39,8 +39,20 @@ export function newLayout(settings: Pick<AppSettings, 'themeId' | 'sig'>): Artic
   return layout
 }
 
+// Never transfer article text, sharing state or the import permission flag to a new draft.
+export function reusableLayout(layout: ArticleLayout): ArticleLayout {
+  const { themeId, card, long, picks, sig, footer, typography } = layout
+  return structuredClone({ themeId, card, long, sig, footer, typography,
+    picks: Object.fromEntries(Object.entries(picks).filter(([key]) => key === card.template || key === long.template)),
+  })
+}
+
+export function applyBrand(layout: ArticleLayout, preset: ArticleLayout): ArticleLayout {
+  return { ...reusableLayout(preset), editions: layout.editions, manualDiagrams: layout.manualDiagrams }
+}
+
 export function saveLayoutDefault(layout: ArticleLayout) {
-  localStorage.setItem(DEFAULT_KEY, JSON.stringify({ ...layout, manualDiagrams: undefined }))
+  localStorage.setItem(DEFAULT_KEY, JSON.stringify(reusableLayout(layout)))
 }
 
 export function suggestedName(content: string): string {

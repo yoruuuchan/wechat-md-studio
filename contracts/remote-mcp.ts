@@ -1,5 +1,7 @@
 /** Browser metadata contains no bearer credentials and no duplicate body. */
 export interface RemoteMcpBinding {
+  /** A platform lease has its own key and may only update that edition. */
+  edition?: { mode: import('./edition').EditionMode; key: string }
   id: string
   baseHash: string
   name: string

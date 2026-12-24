@@ -1,3 +1,5 @@
+import { savedBrandTexts } from '@/lib/brand-presets'
+import { layoutTexts, addImageKeys } from '@contracts/brand'
 import { useEffect, useMemo, useState } from 'react'
 import { useNavigate } from 'react-router'
 import { Toaster, toast } from 'sonner'
@@ -37,8 +39,10 @@ async function localDraftKeys(): Promise<{ keys: string[]; ok: boolean }> {
   try {
     const loaded = await loadDocs()
     for (const d of loaded.docs) {
-      for (const m of d.content.matchAll(/img:([^\s)\]]+)/g)) out.add(m[1])
+      addImageKeys(out, d.content)
+      for (const text of layoutTexts(d.layout)) addImageKeys(out, text)
     }
+    for (const text of savedBrandTexts()) addImageKeys(out, text)
     // A diagram's PNG is referenced only here: the fence in the document holds
     // mermaid source, so the server-side scan of 稿件 content cannot see it.
     for (const ref of loadDiagramCache().values()) out.add(ref.replace(/^img:/, ''))

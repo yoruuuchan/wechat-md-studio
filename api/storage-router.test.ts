@@ -148,6 +148,25 @@ describe('deleting one image', () => {
 })
 
 describe('cleaning up orphans', () => {
+  it('keeps photos used only by brand footers or editions', async () => {
+    const a = await addFile()
+    const b = await addFile()
+    await getDb().insert(docs).values({
+      id: 'edition-1', ownerId: user.id, name: 'A', content: 'text',
+      layout: {
+        themeId: 'golden', sig: { layout: '', proof: '', review: '' }, picks: {},
+        card: { ratio: '1:1', template: 'reed', background: 'paper' },
+        long: { template: 'long', variant: 'blue', width: 1080, format: 'png' },
+        footer: { image: 'img:' + a },
+        editions: { cards: { ending: '![](img:' + b + ')' } },
+      },
+      createdAt: new Date(), updatedAt: new Date(),
+    })
+    const calls = mockWorker(ok)
+    const res = await caller.removeOrphans({ keys: [a, b] })
+    expect(new Set(res.skipped)).toEqual(new Set([a, b]))
+    expect(calls).toEqual([])
+  })
   it('reports what it could not delete and keeps those rows', async () => {
     const a = await addFile(2048)
     const b = await addFile(4096)

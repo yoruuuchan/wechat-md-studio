@@ -1,3 +1,4 @@
+import { layoutTexts, addImageKeys } from '@contracts/brand'
 import { z } from "zod";
 import { TRPCError } from "@trpc/server";
 import { and, desc, eq, type SQL } from "drizzle-orm";
@@ -240,11 +241,12 @@ export const storageRouter = createRouter({
 
       if (ctx.user) {
         const savedDocs = await getDb()
-          .select({ content: docs.content })
+          .select({ content: docs.content, layout: docs.layout })
           .from(docs)
           .where(eq(docs.ownerId, ctx.user.id));
         for (const d of savedDocs) {
-          for (const m of d.content.matchAll(/img:([^\s)\]]+)/g)) referenced.add(m[1]);
+          addImageKeys(referenced, d.content);
+          for (const text of layoutTexts(d.layout)) addImageKeys(referenced, text);
         }
       }
       return rows.filter((r) => !referenced.has(r.key));
@@ -281,11 +283,12 @@ export const storageRouter = createRouter({
       const referenced = new Set<string>(input.alsoKeep ?? []);
       if (ctx.user) {
         const savedDocs = await getDb()
-          .select({ content: docs.content })
+          .select({ content: docs.content, layout: docs.layout })
           .from(docs)
           .where(eq(docs.ownerId, ctx.user.id));
         for (const d of savedDocs) {
-          for (const m of d.content.matchAll(/img:([^\s)\]]+)/g)) referenced.add(m[1]);
+          addImageKeys(referenced, d.content);
+          for (const text of layoutTexts(d.layout)) addImageKeys(referenced, text);
         }
       }
 

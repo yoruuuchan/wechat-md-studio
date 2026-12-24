@@ -1,3 +1,5 @@
+import type { EditionMode } from '@contracts/edition'
+import { bindingOf, leaseKey, leaseView, sameLeaseView, sharedText, withRemoteText } from '@/lib/edition-lease'
 import { useCallback, useEffect, useRef, useState, type Dispatch, type SetStateAction } from 'react'
 import type { RemoteMcpCredentials, RemoteMcpDoc, RemoteMcpSnapshot, RemoteMcpWriteResult } from '@contracts/remote-mcp'
 import { documentHash } from '@/lib/content-hash'
@@ -25,10 +27,6 @@ async function request<T>(path: string, method = 'GET', body?: object): Promise<
 }
 
 const pathOf = (id: string) => `/${encodeURIComponent(id)}`
-const bindingOf = (snapshot: RemoteMcpSnapshot) => ({
-  id: snapshot.connection.id, baseHash: snapshot.doc.hash, name: snapshot.doc.name,
-})
-
 /** Current-document collaboration. Bodies always persist through useDocs/setDocs. */
 export function useRemoteMcp({ docs, activeId, setDocs }: {
   docs: DocRecord[]; activeId: string; setDocs: Dispatch<SetStateAction<DocRecord[]>>
@@ -66,8 +64,8 @@ export function useRemoteMcp({ docs, activeId, setDocs }: {
       // server-side expiry/revocation never discards the browser's own body.
       // An unreadable local body is not a comparison: it must not spawn an
       // empty "AI version" copy either.
-      if (remote && local.contentLoaded !== false && remote.content !== local.content) {
-        next.push({ ...createDoc(), name: `${remote.name.slice(0, 188)}${t('mcp.version.ai')}`, content: remote.content, layout: local.layout, autoName: false })
+      if (remote && local.contentLoaded !== false && remote.content !== sharedText(local)) {
+        next.push({ ...createDoc(), name: `${remote.name.slice(0, 188)}${t('mcp.version.ai')}`, content: remote.content, layout: local.remoteMcp.edition ? undefined : local.layout, autoName: false })
       }
       return next
     })
@@ -85,10 +83,11 @@ export function useRemoteMcp({ docs, activeId, setDocs }: {
       // only copy this browser has; wait for the local read to succeed.
       if (local.contentLoaded === false) return prev
       // Recheck after every network/hash await: typing must win over a late read.
-      if (expected && (local.content !== expected.content || local.name !== expected.name)) return prev
-      if (local.content === snap.doc.content && local.name === snap.doc.name && local.remoteMcp.baseHash === snap.doc.hash && local.remoteMcp.name === snap.doc.name) return prev
+      if (expected && !sameLeaseView(expected, local)) return prev
+      const view = leaseView(local)
+      if (view.content === snap.doc.content && view.name === snap.doc.name && local.remoteMcp.baseHash === snap.doc.hash && local.remoteMcp.name === snap.doc.name) return prev
       return prev.map((d) => d.id === id
-        ? { ...d, content: snap.doc.content, name: snap.doc.name, autoName: d.name === snap.doc.name && d.autoName, updatedAt: snap.doc.updatedAt, remoteMcp: bindingOf(snap) } : d)
+        ? { ...withRemoteText(d, snap.doc), remoteMcp: bindingOf(snap, local.remoteMcp?.edition) } : d)
     })
   }, [setDocs])
 
@@ -99,29 +98,30 @@ export function useRemoteMcp({ docs, activeId, setDocs }: {
     if (!local?.remoteMcp || local.contentLoaded === false || conflictsRef.current.has(id)) return
     const binding = local.remoteMcp
     try {
-      const remote = await request<RemoteMcpSnapshot | null>(pathOf(id))
+      const remote = await request<RemoteMcpSnapshot | null>(pathOf(leaseKey(local)))
       if (!remote || remote.connection.id !== binding.id) {
         detach(id, binding.id)
         setError(t('mcp.err.revoked'))
         return
       }
-      const hash = await documentHash(local.name, local.content)
+      const view = leaseView(local)
+      const hash = await documentHash(view.name, view.content)
       const live = docsRef.current.find((d) => d.id === id)
-      if (live?.remoteMcp?.id !== binding.id || live.content !== local.content || live.name !== local.name) return
+      if (live?.remoteMcp?.id !== binding.id || !sameLeaseView(local, live)) return
       setSnapshot(remote)
-      const decision = remoteSyncDecision(hash, local.name, binding, remote.doc)
+      const decision = remoteSyncDecision(hash, view.name, binding, remote.doc)
       if (decision === 'conflict') { markConflict(id, remote.doc); return }
       if (decision === 'apply' || decision === 'synced') {
-        if (local.content !== remote.doc.content) await checkpointBeforeReplace(live)
+        if (view.content !== remote.doc.content) await checkpointBeforeReplace(live)
         applyRemote(id, remote, local)
       } else {
         setPhase({ id, value: 'saving' })
-        const result = await request<RemoteMcpWriteResult>(pathOf(id), 'PUT', {
-          connectionId: binding.id, name: local.name, content: local.content, baseHash: binding.baseHash,
+        const result = await request<RemoteMcpWriteResult>(pathOf(leaseKey(local)), 'PUT', {
+          connectionId: binding.id, ...view, baseHash: binding.baseHash,
         })
         if (!result.ok) { markConflict(id, result.current); return }
         setDocs((prev) => prev.map((d) => d.id === id && d.remoteMcp?.id === binding.id
-          ? { ...d, name: d.name === local.name ? result.doc.name : d.name, remoteMcp: { id: binding.id, baseHash: result.doc.hash, name: result.doc.name } }
+          ? { ...d, name: !binding.edition && d.name === local.name ? result.doc.name : d.name, remoteMcp: { ...binding, baseHash: result.doc.hash, name: result.doc.name } }
           : d))
         setSnapshot({ ...remote, doc: result.doc })
       }
@@ -155,7 +155,7 @@ export function useRemoteMcp({ docs, activeId, setDocs }: {
     if (!bindingId) return
     const timer = window.setTimeout(() => scheduleTick(activeId), 700)
     return () => window.clearTimeout(timer)
-  }, [activeId, bindingId, current?.content, current?.name, scheduleTick])
+  }, [activeId, bindingId, current?.content, current?.name, current?.layout?.editions, scheduleTick])
 
   const mutate = useCallback(async (action: () => Promise<void>) => {
     if (mutatingRef.current) return
@@ -173,18 +173,20 @@ export function useRemoteMcp({ docs, activeId, setDocs }: {
     }
   }, [])
 
-  const create = useCallback(() => mutate(async () => {
+  const create = useCallback((mode?: EditionMode) => mutate(async () => {
     const local = docsRef.current.find((d) => d.id === activeId)
-    if (!local || local.contentLoaded === false) return
+    if (!local || local.remoteMcp || local.contentLoaded === false) return
+    const edition = mode ? { mode, key: 'version-' + crypto.randomUUID() } : undefined
+    const text = sharedText(local, mode)
     const result = await request<RemoteMcpSnapshot & { endpoint: string; token: string | null }>('', 'POST', {
-      localDocId: local.id, name: local.name, content: local.content,
+      localDocId: edition?.key ?? local.id, name: local.name, content: text,
     })
-    setDocs((prev) => prev.map((d) => d.id === local.id ? { ...d, remoteMcp: bindingOf(result) } : d))
+    setDocs((prev) => prev.map((d) => d.id === local.id ? { ...d, remoteMcp: bindingOf(result, edition) } : d))
     setSnapshot(result)
     if (result.token) setCredentials({ ...result, token: result.token })
     // Rejoining an existing lease has no known common base. Show differences
     // explicitly instead of treating a stale local copy as permission to overwrite.
-    if (!result.token && (result.doc.content !== local.content || result.doc.name !== local.name)) {
+    if (!result.token && (result.doc.content !== text || result.doc.name !== local.name)) {
       markConflict(local.id, result.doc)
     } else setPhase({ id: local.id, value: 'synced' })
   }), [activeId, mutate, setDocs, markConflict])
@@ -192,7 +194,7 @@ export function useRemoteMcp({ docs, activeId, setDocs }: {
   const rotate = useCallback(() => mutate(async () => {
     const local = docsRef.current.find((d) => d.id === activeId)
     if (!local?.remoteMcp) return
-    const result = await request<RemoteMcpCredentials>(`${pathOf(activeId)}/rotate`, 'POST', { connectionId: local.remoteMcp.id })
+    const result = await request<RemoteMcpCredentials>(`${pathOf(leaseKey(local))}/rotate`, 'POST', { connectionId: local.remoteMcp.id })
     setCredentials(result)
     setSnapshot(result)
   }), [activeId, mutate])
@@ -200,7 +202,7 @@ export function useRemoteMcp({ docs, activeId, setDocs }: {
   const revoke = useCallback(() => mutate(async () => {
     const local = docsRef.current.find((d) => d.id === activeId)
     if (!local?.remoteMcp) return
-    const result = await request<{ ok: true; doc: RemoteMcpDoc | null }>(pathOf(activeId), 'DELETE', { connectionId: local.remoteMcp.id })
+    const result = await request<{ ok: true; doc: RemoteMcpDoc | null }>(pathOf(leaseKey(local)), 'DELETE', { connectionId: local.remoteMcp.id })
     detach(activeId, local.remoteMcp.id, result.doc)
   }), [activeId, mutate, detach])
 
@@ -210,26 +212,26 @@ export function useRemoteMcp({ docs, activeId, setDocs }: {
     // Resolving a conflict needs the local text. With the body unreadable there
     // is nothing safe to compare or upload; retry the local read first.
     if (local.contentLoaded === false) return
-    const remote = await request<RemoteMcpSnapshot | null>(pathOf(activeId))
+    const remote = await request<RemoteMcpSnapshot | null>(pathOf(leaseKey(local)))
     if (!remote || remote.connection.id !== local.remoteMcp.id) { detach(activeId, local.remoteMcp.id); return }
     if (choice === 'local') {
-      const result = await request<RemoteMcpWriteResult>(pathOf(activeId), 'PUT', {
-        connectionId: local.remoteMcp.id, name: local.name, content: local.content, baseHash: remote.doc.hash,
+      const result = await request<RemoteMcpWriteResult>(pathOf(leaseKey(local)), 'PUT', {
+        connectionId: local.remoteMcp.id, ...leaseView(local), baseHash: remote.doc.hash,
       })
       if (!result.ok) { markConflict(activeId, result.current); return }
       setDocs((prev) => prev.map((d) => d.id === activeId && d.remoteMcp?.id === local.remoteMcp?.id
-        ? { ...d, remoteMcp: { id: remote.connection.id, baseHash: result.doc.hash, name: result.doc.name } } : d))
+        ? { ...d, remoteMcp: bindingOf({ ...remote, doc: result.doc }, local.remoteMcp?.edition) } : d))
       setSnapshot({ ...remote, doc: result.doc })
     } else {
       const before = docsRef.current.find((d) => d.id === activeId)
       if (!before || before.remoteMcp?.id !== remote.connection.id || before.contentLoaded === false) return
-      if (before.content !== remote.doc.content) await checkpointBeforeReplace(before)
+      if (sharedText(before) !== remote.doc.content) await checkpointBeforeReplace(before)
       setDocs((prev) => {
         const live = prev.find((d) => d.id === activeId)
         if (!live || live.remoteMcp?.id !== remote.connection.id) return prev
         // Keep-both takes the latest local body, including typing during the read.
-        if (choice === 'remote' && (live.content !== local.content || live.name !== local.name)) return prev
-        const next = prev.map((d) => d.id === activeId ? { ...d, ...remote.doc, autoName: d.name === remote.doc.name && d.autoName, remoteMcp: bindingOf(remote) } : d)
+        if (choice === 'remote' && (!sameLeaseView(local, live))) return prev
+        const next = prev.map((d) => d.id === activeId ? { ...withRemoteText(d, remote.doc), remoteMcp: bindingOf(remote, d.remoteMcp?.edition) } : d)
         if (choice === 'both') next.push({ ...createDoc(), name: `${live.name.slice(0, 186)}${t('mcp.version.local')}`, content: live.content, layout: live.layout, autoName: false })
         return next
       })
@@ -242,8 +244,8 @@ export function useRemoteMcp({ docs, activeId, setDocs }: {
   return {
     phase: current?.remoteMcp ? (phase.id === activeId ? phase.value : 'saving') : 'off',
     error, busy,
-    credentials: credentials?.connection.localDocId === activeId ? credentials : null,
-    snapshot: snapshot?.connection.localDocId === activeId ? snapshot : null,
+    credentials: credentials?.connection.id === bindingId && current?.remoteMcp ? credentials : null,
+    snapshot: snapshot?.connection.id === bindingId && current?.remoteMcp ? snapshot : null,
     conflict: conflicts.get(activeId) ?? null,
     create, rotate, revoke, resolve,
   }

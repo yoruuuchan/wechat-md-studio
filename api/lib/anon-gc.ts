@@ -1,3 +1,4 @@
+import { layoutTexts } from '@contracts/brand'
 /**
  * anon-gc.ts — the drain that makes the anonymous image pool circular.
  *
@@ -127,10 +128,10 @@ export async function runAnonGc(nowSeconds = Math.floor(Date.now() / 1000)): Pro
   // Every cloud article, whichever owner or agent wrote it and including the
   // ones in the recycle bin. Bounded by the size of `docs`: the same read
   // already happens on each `storage.orphans` call.
-  const docRows = await db.select({ content: docs.content }).from(docs)
+  const docRows = await db.select({ content: docs.content, layout: docs.layout }).from(docs)
   const candidates = selectGcCandidates(
     rows,
-    docRows.map((d) => d.content),
+    docRows.flatMap((d) => [d.content, ...layoutTexts(d.layout)]),
     nowSeconds,
     days,
   )

@@ -81,6 +81,7 @@ export function ThemeTrialPreview({
       resolveImgSrc,
       (tex, display) => math.get(tex, display),
       (code) => diagrams.get(code) ?? null,
+      doc.typography,
     ).html
   }, [impl, doc, sig, math, diagrams])
   // Themes may name a family from a sheet that is not on the first paint.

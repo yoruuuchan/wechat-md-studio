@@ -1,3 +1,12 @@
+import { articleLayoutSchema } from '@contracts/article-layout'
+import { layoutTexts } from '@contracts/brand'
+import type { EditionMode, Editions } from '@contracts/edition'
+import { BrandPanel } from '@/components/BrandPanel'
+import { TypographyPanel } from '@/components/TypographyPanel'
+import { LocalThumbnail, VersionTools } from '@/components/VersionTools'
+import { publication } from '@/lib/publication'
+import { editionSourceLine } from '@/lib/edition'
+import { checkpointBeforeReplace } from '@/lib/doc-history'
 import { sameLayout } from '@contracts/article-layout'
 import { ReedError, isReedImageUnavailable, readReedImage, saveReedImage, isReedLocal } from '@/lib/reed-assets'
 import { showPackageReceipt } from '@/lib/reed-receipt'
@@ -90,7 +99,7 @@ import {
 import type { UploadSizeChoice } from '@/lib/image-compress'
 import { DEFAULT_CAROUSEL_RATIO, type Block, type CarouselRatio, type Doc } from '@/lib/types'
 import { ArticlePicks } from '@/hooks/useTemplateCustom'
-import { newLayout, readLayout, previousLayout, saveLayoutDefault, updateArticle, type ArticleLayout } from '@/lib/article-layout'
+import { applyBrand, newLayout, readLayout, previousLayout, saveLayoutDefault, updateArticle, type ArticleLayout } from '@/lib/article-layout'
 import {
   applyImageWriteTarget,
   applyInsertWriteTarget,
@@ -116,6 +125,7 @@ import {
 } from '@/lib/long-options'
 import { getLoadedLongTemplate } from '@/lib/card-template'
 
+const EditionDialog = lazy(() => import('@/components/EditionDialog').then(m => ({ default: m.EditionDialog })))
 const CardsView = lazy(() => import('@/components/CardsView'))
 const LongImageView = lazy(() => import('@/components/LongImageView'))
 const RatioPicker = lazy(() => import('@/components/RatioPicker'))
@@ -259,6 +269,9 @@ export default function EditorPage() {
   const [conflictOpen, setConflictOpen] = useState(false)
   const [aiWritingOpen, setAiWritingOpen] = useState(false)
   const [aiDiagramOpen, setAiDiagramOpen] = useState(false)
+  const [editing, setEditing] = useState<{ id: string; mode: EditionMode; line?: number } | null>(null)
+  const [pickBlock, setPickBlock] = useState<string | null>(null)
+  const [mcpTarget, setMcpTarget] = useState<EditionMode>()
   const [remoteMcpOpen, setRemoteMcpOpen] = useState(false)
   const [packDocs, setPackDocs] = useState<DocRecord[] | null>(null)
   const [importKind, setImportKind] = useState<ImportKind>('markdown')
@@ -453,7 +466,11 @@ export default function EditorPage() {
   // back into the source deliberately use activeDoc.content, never this.
   const deferredDoc = useDeferredValue(activeDoc)
   const deferredContent = (deferredDoc?.id === activeDoc?.id ? deferredDoc : activeDoc)?.content ?? ''
-  const parsed = useMemo(() => parseMarkdown(deferredContent), [deferredContent])
+  const edition = useMemo(() => publication(deferredContent, previewMode, { editions: layout.editions, footer: layout.footer }),
+    [deferredContent, previewMode, layout.editions, layout.footer])
+  const parsed = edition.doc
+  const sourceDoc = useMemo(() => edition.changed || Number.isFinite(edition.footerLine) ? parseMarkdown(deferredContent) : parsed,
+    [edition.changed, edition.footerLine, deferredContent, parsed])
 
   // MathJax is tens of megabytes of dependencies, so it loads on the first
   // article that actually contains a formula and every result is cached after.
@@ -511,14 +528,14 @@ export default function EditorPage() {
     const version = publishVersion.current
     return () => { publishVersion.current = version + 1 }
   }, [activeId, activeDoc?.content, activeDoc?.contentLoaded, activeDoc?.name, previewMode, motionOpen, theme.id,
-    layout.sig.layout, layout.sig.proof, layout.sig.review, layout.picks, cardOptions.ratio, cardOptions.template, cardOptions.background,
+    layout.typography, layout.footer, layout.editions, layout.sig.layout, layout.sig.proof, layout.sig.review, layout.picks, cardOptions.ratio, cardOptions.template, cardOptions.background,
     longOptions.template, longOptions.variant, longOptions.width, longOptions.format, urlsShown])
 
-  const showSample = contentReadable && !activeDoc?.content && !deferredContent
+  const showSample = contentReadable && !activeDoc?.content && !deferredContent && !edition.changed
   const sample = useMemo(() => showSample ? parseMarkdown(t('start.example')) : null, [showSample, t])
   const renderThemePreview = useCallback(
-    (previewTheme: Theme) => renderDoc(sample ?? parsed, previewTheme, layout.sig, resolveImgSrc).html,
-    [sample, parsed, layout.sig],
+    (previewTheme: Theme) => renderDoc(sample ?? parsed, previewTheme, layout.sig, resolveImgSrc, undefined, undefined, layout.typography).html,
+    [sample, parsed, layout.sig, layout.typography],
   )
 
   const rendered = useMemo(
@@ -530,11 +547,12 @@ export default function EditorPage() {
         resolveImgSrc,
         (tex, display) => mathSvgs.get(tex, display),
         resolveDiagram,
+        layout.typography,
       ),
-    [parsed, theme, layout.sig, mathSvgs, resolveDiagram],
+    [parsed, theme, layout.sig, layout.typography, mathSvgs, resolveDiagram],
   )
-  const sampleHtml = useMemo(() => sample ? renderDoc(sample, theme, layout.sig, resolveImgSrc).html : null,
-    [sample, theme, layout.sig])
+  const sampleHtml = useMemo(() => sample ? renderDoc(sample, theme, layout.sig, resolveImgSrc, undefined, undefined, layout.typography).html : null,
+    [sample, theme, layout.sig, layout.typography])
   const chooseImport = (kind: ImportKind) => {
     const input = importRef.current
     if (!input) return
@@ -543,12 +561,23 @@ export default function EditorPage() {
     input.accept = IMPORT_ACCEPT[kind]
     input.click()
   }
-  const materials = useMemo(() => collectMaterials(parsed, resolveDiagram), [parsed, resolveDiagram])
+  const materials = useMemo(() => collectMaterials(sourceDoc, resolveDiagram), [sourceDoc, resolveDiagram])
+  const extraImages = useMemo(() => {
+    const used = new Set(materials.map(m => m.src))
+    const refs = new Set<string>()
+    for (const text of new Set(layoutTexts({ footer: layout.footer, editions: layout.editions }))) {
+      if (!text.includes('![')) continue
+      for (const { src } of collectMaterials(parseMarkdown(text))) {
+        if (!used.has(src) && isReedLocal(src)) refs.add(src)
+      }
+    }
+    return [...refs]
+  }, [materials, layout.editions, layout.footer])
 
   // The toolbar reads block semantics off the parser's own blocks — the same
   // structure the renderer consumes, so "what the menu says" cannot drift from
   // "what the preview shows".
-  const blockInfos = useMemo(() => toBlockInfo(parsed.blocks), [parsed.blocks])
+  const blockInfos = useMemo(() => toBlockInfo(sourceDoc.blocks), [sourceDoc.blocks])
 
   const toolbarState = useMemo<ToolbarState>(() => {
     const text = activeDoc?.content ?? ''
@@ -582,8 +611,8 @@ export default function EditorPage() {
   }, [activeDoc?.content, viewState, blockInfos])
 
   const { onEditorScroll, onPreviewScroll, onLayoutChange } = useSyncScroll({
-    enabled: settings.syncScroll && previewMode === 'wechat',
-    blocks: parsed.blocks,
+    enabled: settings.syncScroll && previewMode === 'wechat' && !edition.changed,
+    blocks: sourceDoc.blocks,
     editorRef,
     previewRef,
   })
@@ -824,9 +853,10 @@ export default function EditorPage() {
    * the toast appeared. `rendered` is deliberately not reused either - it is
    * built from the deferred body the preview lags a frame behind on.
    */
-  const currentArticle = () => {
+  const currentArticle = (target: EditionMode = 'wechat') => {
     const doc = docsRef.current.find((d) => d.id === activeIdRef.current)
-    return { article: parseMarkdown(doc?.content ?? ''), doc, snapshot: mathRenderer.snapshot() }
+    const view = publication(doc?.content ?? '', target, doc?.layout ?? legacyLayout)
+    return { article: view.doc, view, doc, snapshot: mathRenderer.snapshot() }
   }
 
   /**
@@ -868,7 +898,7 @@ export default function EditorPage() {
   /** The article's publish state right now, from the source on screen. */
   const buildPreflightReport = (article: Doc, snapshot: MathSnapshot, output?: StaticOutput): PreflightReport => {
     const warnings = output ? [] : renderDoc(article, theme, layout.sig, resolveImgSrc, (tex, display) =>
-      snapshot.get(tex, display), resolveDiagram).stats.warnings
+      snapshot.get(tex, display), resolveDiagram, layout.typography).stats.warnings
     const assets = collectMaterials(article, resolveDiagram)
     return buildPreflight({
       blocks: article.blocks,
@@ -900,7 +930,7 @@ export default function EditorPage() {
     }
     const { article, snapshot } = currentArticle()
     const { html } = renderDoc(article, theme, layout.sig, resolveImgSrc, (tex, display) =>
-      snapshot.get(tex, display), resolveDiagram)
+      snapshot.get(tex, display), resolveDiagram, layout.typography)
     const ok = await copyRichText(cleanHtml(html), plainTextOf(html))
     // Switching articles while the clipboard write was in flight must not
     // paint the new article as copied.
@@ -933,7 +963,7 @@ export default function EditorPage() {
     const { article, doc, snapshot } = currentArticle()
     const name = doc?.name || t('io.fallbackArticle')
     const { html } = renderDoc(article, theme, layout.sig, resolveImgSrc, (tex, display) =>
-      snapshot.get(tex, display), resolveDiagram)
+      snapshot.get(tex, display), resolveDiagram, layout.typography)
     const safe = safeFilename(name, t('io.fallbackArticle'), 'html')
     if (kind === 'clean') downloadFile(safe.replace(/\.html$/, `_${t('io.suffixClean')}.html`), cleanHtml(html))
     else downloadFile(safe.replace(/\.html$/, `_${t('io.suffixPage')}.html`), previewPage(html, name))
@@ -967,7 +997,7 @@ export default function EditorPage() {
    * away is how an unfinished formula used to reach the clipboard.
    */
   const startPublish = (kind: PublishAction, index?: number) => {
-    if (contentReadable && !activeDoc?.content.trim()) {
+    if (contentReadable && !activeDoc?.content.trim() && !layout.editions) {
       toast.info(t('start.empty'))
       return
     }
@@ -978,7 +1008,18 @@ export default function EditorPage() {
       toast.error(blocked)
       return
     }
-    const { article, snapshot, doc } = currentArticle()
+    const target = publishMode(kind)
+    const { article, snapshot, doc, view } = currentArticle(target)
+    if (view.stale) {
+      toast.warning(t('versionTools.reviewFirst', { name: t(`topbar.mode.${target}`) }))
+      editEdition(target)
+      return
+    }
+    if (!view.source.trim()) {
+      toast.info(t('start.empty'))
+      if (view.changed) editEdition(target)
+      return
+    }
     const version = publishVersion.current
     const image = kind === 'single' || kind === 'cards' || kind === 'long'
     const readOutput = () => kind === 'long' ? longImageViewRef.current?.output() : cardsViewRef.current?.output(index)
@@ -1025,7 +1066,7 @@ export default function EditorPage() {
   /** Never accept a new failure on the strength of an earlier acknowledgement. */
   const confirmPublish = ({ allowUnfinished }: { allowUnfinished: boolean }) => {
     if (!pendingPublish || !closeCurrentCheck()) return
-    const { article, snapshot } = currentArticle()
+    const { article, snapshot } = currentArticle(publishMode(pendingPublish.kind))
     const fresh = buildPreflightReport(article, snapshot, pendingPublish.output)
     const reviewed = new Set(pendingPublish.report.items.map((item) => item.id))
     if (fresh.mustFix || (!allowUnfinished && fresh.blockers.length) ||
@@ -1046,9 +1087,44 @@ export default function EditorPage() {
     if (phone) setPane('editor')
   }, [phone])
 
+  const publishMode = (kind: PublishAction): EditionMode =>
+    kind === 'long' ? 'long' : kind === 'cards' || kind === 'single' ? 'cards' : 'wechat'
+  const editEdition = (target: EditionMode, line?: number) => {
+    setPickBlock(null)
+    setEditing({ id: activeId, mode: target, line })
+  }
+  const showSide = (tab: SidePanelTab) => {
+    setSideTab(tab)
+    if (phone) setPane('side')
+    else if (medium) setSideDrawerOpen(true)
+    else setPanelOpen(true)
+  }
+  const showFooter = () => {
+    if (previewMode !== 'wechat') changePreviewMode('wechat')
+    showSide('theme')
+    requestAnimationFrame(() => {
+      const group = document.querySelector<HTMLDetailsElement>('[data-brand-footer]')
+      if (group) { group.open = true; group.scrollIntoView({ block: 'nearest' }) }
+    })
+  }
   const jumpToLocation = (location: PreflightLocation) => {
-    if (!closeCurrentCheck()) return
-    if (location.line !== undefined) jumpToEditorLine(location.line)
+    if (!pendingPublish || !closeCurrentCheck()) return
+    const target = publishMode(pendingPublish.kind)
+    if (location.line !== undefined) {
+      const view = publication(activeDoc?.content ?? '', target, layout)
+      if (location.line >= view.footerLine) {
+        if (location.panel === 'materials' && extraImages.length) showSide('materials')
+        else showFooter()
+        return
+      }
+      const mapped = editionSourceLine(activeDoc?.content ?? '', target, layout.editions, location.line)
+      if (mapped === undefined || (view.changed && location.panel !== 'materials')) {
+        if (location.panel === 'materials' && extraImages.length) showSide('materials')
+        else editEdition(target, location.line)
+        return
+      }
+      jumpToEditorLine(mapped)
+    }
     if (location.panel) {
       setSideTab(location.panel)
       if (phone) setPane('side')
@@ -1546,7 +1622,36 @@ export default function EditorPage() {
    * Re-crop an image that is already uploaded. The stored image is fetched back
    * and re-uploaded under a new key, so the old one can be cleaned up later.
    */
+  // A restored file shares the same image across the draft, edition anchors,
+  // covers and brand footer. Publish it once, then change only those destinations.
+  const publishLayoutImage = async (src: string) => {
+    if (!activeDoc || !window.confirm(t('reed.public'))) return
+    const docId = activeId
+    setUploadingKey(src)
+    try {
+      const [{ rewriteImageDestinations, rewriteLayoutImages }, image] = await Promise.all([
+        import('@/lib/reed-document'), readReedImage(src),
+      ])
+      if (!image) throw new Error(t('reed.previewMissing'))
+      const ref = await uploadBlob(image.rendered, image.rendered.type, 'image', image.original)
+      const live = docsRef.current.find(d => d.id === docId && d.contentLoaded !== false)
+      if (!live) return reportMissingTarget(docId, src)
+      const mapping = new Map([[src, ref]])
+      const content = rewriteImageDestinations(live.content, mapping)
+      const layout = rewriteLayoutImages(live.layout ?? legacyLayout, mapping)
+      if (content === live.content && sameLayout(layout, live.layout)) return reportMissingTarget(docId, src)
+      setDocs(ds => ds.map(d => d.id === docId && d.content === live.content && sameLayout(d.layout, live.layout)
+        ? updateArticle(d, { content, layout }) : d))
+      toast.success(t('reed.uploaded'))
+    } catch (error) {
+      toast.error(t('editor.toast.uploadFailedPlain'), {
+        description: error instanceof Error ? error.message : t('editor.toast.uploadRetry'),
+      })
+    } finally { setUploadingKey(null) }
+  }
+
   const publishCachedImage = async (item: MaterialItem) => {
+    if (layoutTexts(layout).some(text => text.includes(item.src))) return publishLayoutImage(item.src)
     if (!activeDoc || !window.confirm(t('reed.public'))) return
     const docId = activeId
     const id = trackImage(docId, item.alt, item.occurrence)
@@ -2109,6 +2214,7 @@ export default function EditorPage() {
   /** Switching modes takes the right column to that mode's own tab. */
   const changePreviewMode = useCallback((next: 'wechat' | 'cards' | 'long') => {
     setMotionOpen(false)
+    setPickBlock(null)
     setPreviewMode(next)
     setSideTab(next === 'wechat' ? 'theme' : 'card')
   }, [])
@@ -2136,9 +2242,14 @@ export default function EditorPage() {
 
   const longTemplate = getLoadedLongTemplate(longOptions.template)
   const longLoadedVersion = cardTemplates.templates.length + cardTemplates.publicTemplates.length + (cardTemplates.loading ? 0 : 1)
-  const previewPaneBody = previewMode === 'cards' ? (
+  const picking = !!activeId && pickBlock === activeId
+  const onEditLine = picking ? (line: number) => {
+    if (line >= edition.footerLine) { setPickBlock(null); showFooter() }
+    else editEdition(previewMode, line)
+  } : undefined
+  const preview = previewMode === 'cards' ? (
     <Suspense fallback={<div className="p-4 text-ink-2" role="status">{t('cards.measuring')}</div>}>
-      <CardsView key={activeId} ref={cardsViewRef} doc={staticDoc} source={deferredContent} title={activeDoc?.name ?? ''} accent={theme.ui.accent}
+      <CardsView key={activeId} ref={cardsViewRef} doc={staticDoc} source={edition.source} cover={edition.cover} onEditLine={onEditLine} title={activeDoc?.name ?? ''} accent={layout.typography?.accent ?? theme.ui.accent}
         onPublish={(index) => startPublish(index === undefined ? 'cards' : 'single', index)} onHideUrls={onHideUrls}
         sig={layout.sig} math={mathSvgs} resolveDiagram={resolveDiagram} diagramStates={viewDiagramStates}
         onRetryMath={retryMath} onRetryDiagrams={retryDiagrams}
@@ -2146,7 +2257,7 @@ export default function EditorPage() {
     </Suspense>
   ) : previewMode === 'long' ? (
     <Suspense fallback={<div className="p-4 text-ink-2" role="status">{t('long.measuring')}</div>}>
-      <LongImageView key={activeId} ref={longImageViewRef} doc={staticDoc} source={deferredContent} title={activeDoc?.name ?? ''}
+      <LongImageView key={activeId} ref={longImageViewRef} doc={staticDoc} source={edition.source} cover={edition.cover} onEditLine={onEditLine} title={activeDoc?.name ?? ''}
         onPublish={() => startPublish('long')} onHideUrls={onHideUrls}
         sig={layout.sig} math={mathSvgs} resolveDiagram={resolveDiagram} options={longOptions}
         diagramStates={viewDiagramStates} onRetryMath={retryMath} onRetryDiagrams={retryDiagrams}
@@ -2158,6 +2269,7 @@ export default function EditorPage() {
       html={sampleHtml ?? rendered.html}
       stats={rendered.stats}
       blockOffsets={rendered.blockOffsets}
+      blocks={parsed.blocks} onEditLine={onEditLine}
       width={previewWidth}
       onWidthChange={setPreviewWidth}
       onScroll={onPreviewScroll}
@@ -2166,8 +2278,59 @@ export default function EditorPage() {
     />
   )
 
+  const previewPaneBody = (
+    <div className="flex h-full min-h-0 flex-col">
+      {contentReadable && (!!activeDoc?.content.trim() || edition.changed) && (
+        <VersionTools changed={edition.changed} stale={edition.stale} picking={picking} cover={previewMode === 'wechat' ? edition.cover : undefined}
+          onPick={() => setPickBlock(picking ? null : activeId)} open={() => editEdition(previewMode)} />
+      )}
+      <div className={`min-h-0 flex-1 ${picking ? 'cursor-crosshair' : ''}`}>{preview}</div>
+    </div>
+  )
+
+  const applyEdition = (value: Editions | undefined) => {
+    if (!editing || editing.id !== activeId || !activeDoc || !contentReadable) return
+    const before = activeDoc
+    const target = editing.mode
+    const next = { ...layout, editions: value }
+    if (!articleLayoutSchema.safeParse(next).success) { toast.error(t('versionTools.tooBig')); return }
+    if (value?.[target]?.whole?.source !== layout.editions?.[target]?.whole?.source) void checkpointBeforeReplace(before)
+    changeLayout(old => ({ ...old, editions: value }))
+  }
+
   const sidebarPaneBody = (
     <SidePanel key={activeId}
+      brandTools={<BrandPanel layout={layout} disabled={!contentReadable} materials={materials}
+        onApply={preset => { changeLayout(old => applyBrand(old, preset)); toast.success(t('brand.done')) }}
+        onFooter={footer => changeLayout(old => ({ ...old, footer }))}
+        onUpload={async file => {
+          const { ref } = await uploadOne(file)
+          changeLayout(old => ({ ...old, footer: { ...old.footer, image: ref } }))
+        }}
+        selection={() => {
+          const current = editorRef.current?.getState()
+          return current?.text.slice(current.from, current.to) ?? ''
+        }}
+        onInsert={text => {
+          editorRef.current?.insertAt(null, text)
+          if (phone) setPane('editor')
+          if (medium) setSideDrawerOpen(false)
+        }}
+      />}
+      typographyTools={<TypographyPanel value={layout.typography} disabled={!contentReadable}
+        onChange={typography => changeLayout(old => ({ ...old, typography }))} />}
+      extraImages={extraImages.length > 0 && (
+        <div className="ya-well mb-3 rounded-xl p-2.5 text-xs text-ink-2">
+          <p>{t('versionTools.footerImages')}</p>
+          {extraImages.map((src, index) => (
+            <div key={src} className="mt-1 flex items-center justify-between gap-2">
+              <LocalThumbnail src={src} />
+              <span className="truncate">{index + 1}</span>
+              <button className="ya-link-btn shrink-0" data-publish-extra disabled={!!uploadingKey} onClick={() => void publishLayoutImage(src)}>{t('versionTools.send')}</button>
+            </div>
+          ))}
+        </div>
+      )}
       tab={sideTab}
       onTabChange={setSideTab}
       mode={previewMode}
@@ -2193,7 +2356,7 @@ export default function EditorPage() {
       onLongTemplateDeleted={(template) => setLongOptions((current) =>
         current.template === template ? DEFAULT_LONG_OPTIONS : current)}
       materials={materials}
-      meta={parsed.meta}
+      meta={sourceDoc.meta}
       infoDisabled={!contentReadable}
       onSaveInfo={(base, next) => {
         const editor = editorRef.current
@@ -2470,9 +2633,24 @@ export default function EditorPage() {
           <AiDiagramDialog open={aiDiagramOpen} onOpenChange={setAiDiagramOpen} />
         </Suspense>
       )}
+      {editing?.id === activeId && contentReadable && (
+        <Suspense fallback={null}>
+          <EditionDialog key={activeId + editing.mode} open onOpenChange={open => { if (!open) setEditing(null) }}
+            source={activeDoc?.content ?? ''} mode={editing.mode} value={layout.editions} onChange={applyEdition} line={editing.line}
+            onConnectAi={() => {
+              setMcpTarget(editing.mode)
+              setEditing(null)
+              setRemoteMcpOpen(true)
+            }}
+          />
+        </Suspense>
+      )}
       {remoteMcpOpen && (
         <Suspense fallback={null}>
-          <RemoteMcpDialog open={remoteMcpOpen} onOpenChange={setRemoteMcpOpen} doc={activeDoc} remote={remoteMcp} />
+          <RemoteMcpDialog key={activeId} open={remoteMcpOpen} target={mcpTarget} onOpenChange={open => {
+            setRemoteMcpOpen(open)
+            if (!open) setMcpTarget(undefined)
+          }} doc={activeDoc} remote={remoteMcp} />
         </Suspense>
       )}
       {tourRun > 0 && (

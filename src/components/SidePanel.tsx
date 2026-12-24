@@ -24,6 +24,9 @@ import { ThemeToggle } from '@/components/ThemeToggle'
 export type SidePanelTab = 'theme' | 'card' | 'materials' | 'titles' | 'settings'
 
 interface Props {
+  brandTools: React.ReactNode
+  typographyTools: React.ReactNode
+  extraImages: React.ReactNode
   /** Selected tab lives in the editor so closing the medium drawer keeps it. */
   tab: SidePanelTab
   onTabChange: (tab: SidePanelTab) => void
@@ -218,6 +221,8 @@ export default function SidePanel(p: Props) {
 
         {p.mode === 'wechat' ? (
           <TabsContent value="theme" data-theme-scroll className="m-0 min-h-0 flex-1 overflow-y-auto p-3">
+            {p.brandTools}
+            {p.typographyTools}
             <ThemeQuickPicker
               themeId={p.themeId}
               onTheme={p.onTheme}
@@ -228,6 +233,7 @@ export default function SidePanel(p: Props) {
           </TabsContent>
         ) : (
           <TabsContent value="card" className="m-0 min-h-0 flex-1 overflow-y-auto p-3">
+              {p.brandTools}
               {p.mode === 'long' ? (
                 <LongSettings
                   options={p.longOptions}
@@ -246,6 +252,7 @@ export default function SidePanel(p: Props) {
         )}
 
         <TabsContent value="materials" className="m-0 min-h-0 flex-1 overflow-y-auto p-3">
+          {p.extraImages}
           <Label>{t('panel.materials.label')}</Label>
           <p className="mb-2.5 mt-1 text-[11px] leading-relaxed text-ink-3">
             {t('panel.materials.notice')}

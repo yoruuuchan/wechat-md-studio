@@ -1,4 +1,7 @@
 import { z } from 'zod'
+import { footerSchema } from './brand'
+import { typographySchema } from './typography'
+import { editionsSchema } from './edition'
 
 const text = z.string().max(250)
 const key = z.string().min(1).max(200).refine(k => !['__proto__', 'prototype', 'constructor'].includes(k))
@@ -18,8 +21,12 @@ export const articleLayoutSchema = z.object({
   card: z.object({ ratio: z.enum(['3:4', '1:1', '9:16']), template: key, background: text }),
   long: z.object({ template: key, variant: text, width: z.union([z.literal(1080), z.literal(1440)]), format: z.enum(['jpg', 'png']) }),
   picks,
+  typography: typographySchema.optional(),
+  footer: footerSchema.optional(),
+  editions: editionsSchema.optional(),
   manualDiagrams: z.boolean().optional(),
-}).refine(v => JSON.stringify(v).length <= 65536)
+}).refine(v => JSON.stringify({ ...v, editions: undefined, footer: undefined, typography: undefined }).length <= 65536
+  && (!v.editions || JSON.stringify(v.editions).length <= 16_000_000))
 
 export type ArticleLayout = z.infer<typeof articleLayoutSchema>
 

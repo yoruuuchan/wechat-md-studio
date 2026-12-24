@@ -1,11 +1,13 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
+import { publication } from '@/lib/publication'
+import type { Typography } from '@contracts/typography'
 import { parseMarkdown } from '@/lib/parse'
 import { THEME_PREVIEW_DOC } from '@/lib/sample'
 import { loadActiveId, loadDocs } from '@/lib/store'
 import { pickTrialArticle, type TrialArticleReason, type TrialArticleResult } from '@/lib/theme-trial'
 import type { ThemePreviewSource } from '@/lib/theme-library-state'
 
-export type ParsedTrialDoc = ReturnType<typeof parseMarkdown>
+export type ParsedTrialDoc = ReturnType<typeof parseMarkdown> & { typography?: Typography }
 
 export interface TrialArticleState {
   /** What the user asked for. */
@@ -30,6 +32,7 @@ export interface TrialArticleState {
 export function useTrialArticle(source: ThemePreviewSource): TrialArticleState {
   const sampleDoc = useMemo(() => parseMarkdown(THEME_PREVIEW_DOC), [])
   const [result, setResult] = useState<TrialArticleResult | null>(null)
+  const [layout, setLayout] = useState<import('@/lib/article-layout').ArticleLayout>()
   const [attempt, setAttempt] = useState(0)
 
   useEffect(() => {
@@ -39,7 +42,9 @@ export function useTrialArticle(source: ThemePreviewSource): TrialArticleState {
       .then((loaded) => {
         if (!alive) return
         const activeId = loadActiveId() || loaded.activeId
-        setResult(pickTrialArticle(loaded, activeId))
+        const result = pickTrialArticle(loaded, activeId)
+        setLayout(loaded.docs.find(item => item.id === result.id)?.layout)
+        setResult(result)
       })
       .catch(() => {
         if (!alive) return
@@ -57,8 +62,8 @@ export function useTrialArticle(source: ThemePreviewSource): TrialArticleState {
 
   const ready = result?.status === 'ready'
   const currentDoc = useMemo(
-    () => (ready && result ? parseMarkdown(result.content) : null),
-    [ready, result],
+    () => (ready && result ? { ...publication(result.content, 'wechat', layout).doc, typography: layout?.typography } : null),
+    [ready, result, layout],
   )
 
   if (source === 'sample') {
