@@ -5,6 +5,7 @@ import { toast } from 'sonner'
 import type { Doc, SignatureConfig } from '@/lib/types'
 import type { MathSnapshot } from '@/lib/math'
 import type { DiagramState } from '@/lib/preflight'
+import type { StaticOutput } from '@/lib/static-output'
 import { graphicsReadiness } from '@/lib/graphics-readiness'
 import type { DiagramResolver } from '@/lib/render'
 import type { MsgKey, MsgParams } from '@/lib/i18n'
@@ -66,6 +67,7 @@ function Body({ page, index, articleTitle, author, total }: BodyProps) {
 }
 
 interface Result {
+  doc: Doc
   pages: CardPage[]
   failedImages: string[]
   scaledBlocks: number
@@ -84,7 +86,8 @@ export interface CardsStatus {
 }
 
 export interface CardsViewHandle {
-  exportAll: () => void
+  output: (index?: number) => StaticOutput | null
+  export: (index: number | undefined, isCurrent: () => boolean) => void
 }
 
 interface Props {
@@ -101,12 +104,14 @@ interface Props {
   onRetryMath?: () => void
   onRetryDiagrams?: () => void
   options: CardOptions
+  onPublish: (index?: number) => void
+  onHideUrls?: () => void
   /** Top bar owns the ZIP button; this keeps its disabled/progress state true. */
   onStatusChange?: (status: CardsStatus) => void
 }
 
 const CardsView = forwardRef<CardsViewHandle, Props>(function CardsView(
-  { doc, source, title, accent: themeAccent, sig, math, resolveDiagram, diagramStates = [], onRetryMath, onRetryDiagrams, options, onStatusChange },
+  { doc, source, title, accent: themeAccent, sig, math, resolveDiagram, diagramStates = [], onRetryMath, onRetryDiagrams, options, onStatusChange, onPublish, onHideUrls },
   ref,
 ) {
   const { t, lang } = useI18n()
@@ -154,7 +159,7 @@ const CardsView = forwardRef<CardsViewHandle, Props>(function CardsView(
           height, template, signal: controller.signal, extraFaces: picks.faces,
         })
         if (!controller.signal.aborted) {
-          setResult({ ...layout, failedImages, height, dark, template, background: bg })
+          setResult({ ...layout, failedImages, height, dark, template, background: bg, doc })
           setPending(false)
         }
       } catch {
@@ -201,15 +206,28 @@ const CardsView = forwardRef<CardsViewHandle, Props>(function CardsView(
     ? (extraEnd && result.pages.length ? [...result.pages, { kind: 'end' as const }] : result.pages)
     : []
 
-  const exportCards = async (index?: number) => {
-    if (!result || !pages.length || result.failedImages.length || busy || pending || !graphics.ready) return
+  const output = (index?: number): StaticOutput | null => {
+    if (!result || result.doc !== doc || !pages.length || pending || error ||
+      result.height !== height || result.template !== template || result.background !== bg) return null
+    const nodes = index === undefined ? cardsRef.current.slice(0, pages.length) : [cardsRef.current[index]]
+    const roots = nodes.filter((el): el is HTMLDivElement => Boolean(el))
+    if (roots.length !== nodes.length || !roots.length) return null
+    const failedImages = index === undefined ? result.failedImages : result.failedImages.filter((src) =>
+      Array.from(roots[0].querySelectorAll('img')).some((img) => img.src === src || img.getAttribute('src') === src))
+    return { kind: index === undefined ? 'cards' : 'single', revision: result, roots, failedImages }
+  }
+
+  const exportCards = async (index: number | undefined, isCurrent: () => boolean) => {
+    const selected = output(index)
+    if (!result || !selected || selected.failedImages.length || busy || !graphics.ready) return
+    const check = () => { if (!isCurrent()) throw new Error(t('preflight.changed')) }
     setBusy(true)
     setProgress({ done: 0, total: index === undefined ? pages.length : 1 })
     let exporter: Awaited<ReturnType<typeof import('@/lib/cards-export').createCardExporter>> | undefined
     try {
       const { createCardExporter, downloadCardBlob } = await import('@/lib/cards-export')
-      const nodes = cardsRef.current.slice(0, pages.length).filter((node): node is HTMLDivElement => node !== null)
-      if (nodes.length !== pages.length) throw new Error('card not mounted')
+      check()
+      const nodes = selected.roots
       const loaded = getLoadedCardTemplate(result.template)
       exporter = await createCardExporter(nodes, {
         faces: [...cardTemplateFonts(result.template), ...picks.faces],
@@ -218,15 +236,20 @@ const CardsView = forwardRef<CardsViewHandle, Props>(function CardsView(
       })
       const name = safeFilename(articleTitle, t('cards.filename'), '')
       if (index !== undefined) {
-        downloadCardBlob(await exporter.shoot(index), `${name}-${String(index + 1).padStart(2, '0')}.png`)
+        const png = await exporter.shoot(0)
+        check()
+        downloadCardBlob(png, `${name}-${String(index + 1).padStart(2, '0')}.png`)
       } else {
         const { default: JSZip } = await import('jszip')
         const zip = new JSZip()
         for (let i = 0; i < nodes.length; i++) {
+          check()
           zip.file(`${String(i + 1).padStart(2, '0')}.png`, await (await exporter.shoot(i)).arrayBuffer())
           setProgress({ done: i + 1, total: nodes.length })
         }
-        downloadCardBlob(await zip.generateAsync({ type: 'blob' }), `${name}.zip`)
+        const archive = await zip.generateAsync({ type: 'blob' })
+        check()
+        downloadCardBlob(archive, `${name}.zip`)
       }
       toast.success(t('cards.exported', { n: index === undefined ? nodes.length : 1 }))
     } catch (error) {
@@ -239,12 +262,12 @@ const CardsView = forwardRef<CardsViewHandle, Props>(function CardsView(
 
   const total = pages.length
   const failed = Boolean(result?.failedImages.length)
-  const disabled = busy || pending || !total || failed || !graphics.ready
+  const disabled = busy || pending || error || !total || !graphics.ready || result?.doc !== doc
 
-  useImperativeHandle(ref, () => ({ exportAll: () => void exportCards() }))
+  useImperativeHandle(ref, () => ({ output, export: (index, isCurrent) => void exportCards(index, isCurrent) }))
 
   useEffect(() => {
-    onStatusChange?.({ ready: !disabled, busy, total, failed, error, progress })
+    onStatusChange?.({ ready: !disabled && !failed, busy, total, failed, error, progress })
   }, [onStatusChange, disabled, busy, total, failed, error, progress])
 
   return (
@@ -255,6 +278,7 @@ const CardsView = forwardRef<CardsViewHandle, Props>(function CardsView(
           backgrounds and the ZIP action live in the side panel and top bar. */}
       <div className="flex h-11 shrink-0 items-center justify-between gap-2 border-b border-line-1 px-4">
         <span className="ya-eyebrow whitespace-nowrap">{t('preview.cards')}</span>
+        {onHideUrls && <button type="button" className="ya-link-btn shrink-0" onClick={onHideUrls}>{t('preflight.hideUrls')}</button>}
         <span data-card-summary className="min-w-0 truncate text-[11px] text-ink-3" aria-live="polite">
           {pending ? t('cards.measuring') : error ? t('cards.layoutFailed') : t('cards.summary', { n: total, height: height * 2 })}
         </span>
@@ -266,6 +290,7 @@ const CardsView = forwardRef<CardsViewHandle, Props>(function CardsView(
           <p>{t('cards.imageFailed', { n: result.failedImages.length })}</p>
           <ul className="mt-1 list-inside list-disc break-all">{result.failedImages.map((src) => <li key={src}>{src}</li>)}</ul>
           <button className="ya-link-btn" onClick={() => setRetry((n) => n + 1)}>{t('common.retry')}</button>
+          <button type="button" className="ya-link-btn ml-3" data-card-review disabled={pending} onClick={() => onPublish()}>{t('preflight.checkFailed')}</button>
         </div> : null}
         <GraphicsReadinessNotice kind="cards" graphics={graphics} onRetryMath={onRetryMath} onRetryDiagrams={onRetryDiagrams} />
         {result?.scaledBlocks ? <p role="status" className="mb-4 text-xs text-warning-700">{t('cards.scaled', { n: result.scaledBlocks })}</p> : null}
@@ -309,7 +334,7 @@ const CardsView = forwardRef<CardsViewHandle, Props>(function CardsView(
               <div className="mt-2 flex items-center justify-between gap-2 text-xs text-ink-2">
                 <span>{t(page.kind === 'cover' ? 'cards.coverPage' : 'cards.page', { n: i + 1 })}</span>
                 <button data-card-export={i} className="ya-btn ya-btn-ghost ya-btn-sm" disabled={disabled}
-                  aria-label={t('cards.downloadPage', { n: i + 1 })} onClick={() => void exportCards(i)}>
+                  aria-label={t('cards.downloadPage', { n: i + 1 })} onClick={() => onPublish(i)}>
                   <Download size={13} aria-hidden="true" /> PNG
                 </button>
               </div>

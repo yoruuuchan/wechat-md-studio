@@ -1,6 +1,7 @@
 import type { Block } from './types'
 import type { MaterialItem } from './render'
 import type { MsgKey, MsgParams } from './i18n.zh'
+import { inspectStaticOutput, type StaticOutput } from './static-output'
 
 /**
  * What one publish-blocking or publish-warning finding is about.
@@ -16,6 +17,11 @@ export type PreflightCode =
   | 'diagram-pending'
   | 'image-placeholder'
   | 'image-local'
+  | 'image-offline'
+  | 'image-failed'
+  | 'sample-signature'
+  | 'static-link'
+  | 'title-wrap'
   | 'image-unverifiable'
   | 'renderer-warning'
 
@@ -39,6 +45,7 @@ export interface PreflightLocation {
   /** Caption and index of the image, for a jump that survives repeated captions. */
   alt?: string
   occurrence?: number
+  panel?: 'titles' | 'materials'
 }
 
 export interface PreflightItem {
@@ -74,6 +81,12 @@ export interface PreflightInput {
   diagrams: readonly DiagramState[]
   /** `stats.warnings` from `renderDoc`, already localized. */
   rendererWarnings: readonly string[]
+  /** Raw Markdown addresses that the active preview could not read. */
+  failedImageSources?: ReadonlySet<string>
+  staticOutput?: StaticOutput
+  resolveImage?: (source: string) => string
+  urlsShown?: boolean
+  sampleSignature?: boolean
 }
 
 export interface PreflightReport {
@@ -89,6 +102,8 @@ export interface PreflightReport {
    * with a link in it is not an unfinished article.
    */
   gates: boolean
+  /** An override cannot make a missing local resource portable. */
+  mustFix: boolean
 }
 
 /** How an image address will behave once it reaches the WeChat editor. */
@@ -157,12 +172,16 @@ const short = (tex: string) => (tex.length > 60 ? `${tex.slice(0, 60)}…` : tex
 /**
  * The article's real state at the moment the author asks for output.
  *
- * Copy and both HTML exports run this one function, so "may I hand this out?"
+ * Copy, HTML and static images run this one function, so "may I hand this out?"
  * has a single answer. Markdown and full-bundle export deliberately do not:
  * they hand back the source, which is exactly what an unfinished article needs.
  */
 export function buildPreflight(input: PreflightInput): PreflightReport {
   const items: PreflightItem[] = []
+  const output = input.staticOutput
+  const visible = output && inspectStaticOutput(input.blocks, output, Boolean(input.urlsShown))
+  const failed = new Set(output?.failedImages)
+  const located = new Set<string>()
 
   // ---- formulas: an unfinished formula must not ship as if it were done ----
   const formulas: { tex: string; display: boolean; line: number }[] = []
@@ -229,20 +248,43 @@ export function buildPreflight(input: PreflightInput): PreflightReport {
 
   // ---- images: placeholders are a choice, unreachable hosts are not ----
   for (const m of input.materials) {
+    if (output?.kind === 'single' && !visible?.figures.has(m.occurrence)) continue
     const kind = classifyImageAddress(m.src)
     const location: PreflightLocation = { line: m.line, figure: m.no, alt: m.alt, occurrence: m.occurrence }
-    if (kind === 'placeholder') {
+    const resolved = output && m.src ? input.resolveImage?.(m.src) ?? m.src : m.src
+    if (!output && /^reed-local:/i.test(m.src)) {
+      items.push({
+        id: `image-offline:${m.occurrence}`,
+        code: 'image-offline', severity: 'blocker',
+        titleKey: 'preflight.offline.title', titleParams: { no: m.no },
+        detailKey: 'preflight.offline.detail', location: { ...location, panel: 'materials' },
+        ignorable: false,
+      })
+    } else if (input.failedImageSources?.has(m.src) || failed.has(resolved) || failed.has(m.src)) {
+      located.add(resolved)
+      located.add(m.src)
+      items.push({
+        id: `image-failed:${m.occurrence}`,
+        code: 'image-failed', severity: 'blocker',
+        titleKey: 'preflight.failedImage.title', titleParams: { no: m.no },
+        detailKey: 'preflight.failedImage.detail', detailParams: { desc: m.desc },
+        location: { ...location, panel: 'materials' }, ignorable: false,
+      })
+    } else if (kind === 'placeholder') {
       items.push({
         id: `image-placeholder:${m.occurrence}`,
         code: 'image-placeholder',
         severity: 'warning',
         titleKey: 'preflight.placeholder.title',
         titleParams: { no: m.no },
-        detailKey: 'preflight.placeholder.detail',
+        detailKey: output ? 'preflight.staticPlaceholder' : 'preflight.placeholder.detail',
         detailParams: { desc: m.desc },
         location,
         ignorable: true,
       })
+    } else if (output) {
+      // Static views have already decoded the image bytes, including local photos.
+      continue
     } else if (kind === 'local' || kind === 'embedded') {
       items.push({
         id: `image-local:${m.occurrence}`,
@@ -270,8 +312,43 @@ export function buildPreflight(input: PreflightInput): PreflightReport {
     }
   }
 
+  // A template asset or diagram has no entry in the article's image panel.
+  for (const src of failed) {
+    if (located.has(src)) continue
+    items.push({
+      id: `image-failed:other:${items.length}`,
+      code: 'image-failed', severity: 'blocker',
+      titleKey: 'preflight.failedImage.title', titleParams: { no: short(src) },
+      detailKey: 'preflight.failedImage.detail', detailParams: { desc: '' },
+      ignorable: false,
+    })
+  }
+  const signature = input.blocks.find((block) => block.type === 'signature')
+  if (signature && input.sampleSignature && (!visible || visible.signature)) {
+    items.push({
+      id: 'sample-signature', code: 'sample-signature', severity: 'warning',
+      titleKey: 'preflight.signature.title', detailKey: 'preflight.signature.detail',
+      location: { line: signature.line, panel: 'titles' }, ignorable: true,
+    })
+  }
+  for (const link of visible?.links ?? []) {
+    items.push({
+      id: `static-link:${link.line}:${items.length}`, code: 'static-link', severity: 'warning',
+      titleKey: 'preflight.links.title', detailKey: 'preflight.links.detail',
+      detailParams: { label: short(link.label) }, location: { line: link.line }, ignorable: true,
+    })
+  }
+  if (visible?.titleWrap) {
+    const title = input.blocks.find((block) => block.type === 'heading' && !block.numbered)
+    if (title?.type === 'heading') items.push({
+      id: 'title-wrap', code: 'title-wrap', severity: 'warning',
+      titleKey: 'preflight.titleWrap.title', detailKey: 'preflight.titleWrap.detail',
+      detailParams: { title: short(title.title) }, location: { line: title.line }, ignorable: true,
+    })
+  }
+
   // ---- renderer warnings: re-used verbatim, they are already sentences ----
-  for (const [index, warning] of input.rendererWarnings.entries()) {
+  for (const [index, warning] of (output ? [] : input.rendererWarnings).entries()) {
     items.push({
       id: `renderer:${index}`,
       code: 'renderer-warning',
@@ -287,5 +364,6 @@ export function buildPreflight(input: PreflightInput): PreflightReport {
   const warnings = items.filter((i) => i.severity === 'warning')
   const notes = items.filter((i) => i.severity === 'note')
   const unverifiable = items.filter((i) => i.severity === 'unverifiable')
-  return { items, blockers, warnings, notes, unverifiable, gates: blockers.length > 0 || warnings.length > 0 }
+  const mustFix = blockers.some((item) => Boolean(output) || item.code === 'image-offline' || item.code === 'image-failed')
+  return { items, blockers, warnings, notes, unverifiable, mustFix, gates: blockers.length > 0 || warnings.length > 0 }
 }

@@ -5,6 +5,7 @@ import { toast } from 'sonner'
 import type { Doc, SignatureConfig } from '@/lib/types'
 import type { MathSnapshot } from '@/lib/math'
 import type { DiagramState } from '@/lib/preflight'
+import type { StaticOutput } from '@/lib/static-output'
 import { graphicsReadiness } from '@/lib/graphics-readiness'
 import type { DiagramResolver } from '@/lib/render'
 import type { LongOptions } from '@/lib/long-options'
@@ -38,7 +39,8 @@ export interface LongStatus {
 }
 
 export interface LongImageViewHandle {
-  export: () => void
+  output: () => StaticOutput | null
+  export: (isCurrent: () => boolean) => void
   cancel: () => void
 }
 
@@ -55,6 +57,8 @@ interface Props {
   onRetryMath?: () => void
   onRetryDiagrams?: () => void
   options: LongOptions
+  onPublish: () => void
+  onHideUrls?: () => void
   /** The activated package; undefined until the public/uploaded zip is ready. */
   template: LoadedLongTemplate | undefined
   loadedVersion: number
@@ -64,11 +68,12 @@ interface Props {
 const IDLE_PROGRESS: LongExportProgress = { phase: 'measure', done: 0, total: 0 }
 
 const LongImageView = forwardRef<LongImageViewHandle, Props>(function LongImageView(
-  { doc, source, title, sig, math, resolveDiagram, diagramStates = [], onRetryMath, onRetryDiagrams, options, template, loadedVersion, onStatusChange },
+  { doc, source, title, sig, math, resolveDiagram, diagramStates = [], onRetryMath, onRetryDiagrams, options, template, loadedVersion, onStatusChange, onPublish, onHideUrls },
   ref,
 ) {
   const { t, lang } = useI18n()
   const [result, setResult] = useState<{
+    doc: Doc
     height: number
     sections: number
     failedImages: string[]
@@ -174,6 +179,7 @@ const LongImageView = forwardRef<LongImageViewHandle, Props>(function LongImageV
           }
           if (scroller) scroller.scrollTop = keep
           setResult({
+            doc,
             height,
             sections: model.sections.length,
             failedImages: prepared.failed,
@@ -205,7 +211,7 @@ const LongImageView = forwardRef<LongImageViewHandle, Props>(function LongImageV
     host.style.transform = `scale(${scale})`
   }, [scale, result])
 
-  const exportImage = useCallback(async () => {
+  const exportImage = useCallback(async (isCurrent: () => boolean) => {
     const root = rootRef.current?.firstElementChild as HTMLElement | null
     if (!root || !template || !result || result.failedImages.length || pending || busy || !graphics.ready) return
     const controller = new AbortController()
@@ -230,6 +236,7 @@ const LongImageView = forwardRef<LongImageViewHandle, Props>(function LongImageV
       controller.signal.throwIfAborted()
       const { downloadCardBlob } = await import('@/lib/cards-export')
       controller.signal.throwIfAborted()
+      if (!isCurrent()) throw new Error(t('preflight.changed'))
       downloadCardBlob(output.blob, output.filename)
       setLastExport({ filename: output.filename, size: output.blob.size, tiles: output.tiles })
       setLastError('')
@@ -250,9 +257,14 @@ const LongImageView = forwardRef<LongImageViewHandle, Props>(function LongImageV
   }, [articleTitle, busy, graphics.ready, options.format, options.template, options.width, pending, picks, result, t, template])
 
   useImperativeHandle(ref, () => ({
-    export: () => { setExportCalls((value) => value + 1); void exportImage() },
+    output: () => {
+      const root = rootRef.current?.firstElementChild as HTMLElement | null
+      if (!root || !result || result.doc !== doc || pending || error || !template) return null
+      return { kind: 'long', revision: result, roots: [root], failedImages: result.failedImages }
+    },
+    export: (isCurrent) => { setExportCalls((value) => value + 1); void exportImage(isCurrent) },
     cancel: () => abortRef.current?.abort(),
-  }), [exportImage])
+  }), [exportImage, result, doc, pending, error, template])
 
   const failed = Boolean(result?.failedImages.length)
   const empty = result !== null && result.height <= 0
@@ -287,6 +299,7 @@ const LongImageView = forwardRef<LongImageViewHandle, Props>(function LongImageV
       className="flex h-full min-w-0 flex-col">
       <div className="flex h-11 shrink-0 items-center justify-between gap-2 border-b border-line-1 px-4">
         <span className="ya-eyebrow whitespace-nowrap">{t('preview.long')}</span>
+        {onHideUrls && <button type="button" className="ya-link-btn shrink-0" onClick={onHideUrls}>{t('preflight.hideUrls')}</button>}
         <span data-long-summary className="min-w-0 truncate text-[11px] text-ink-3" aria-live="polite">
           {pending
             ? t('long.measuring')
@@ -316,6 +329,7 @@ const LongImageView = forwardRef<LongImageViewHandle, Props>(function LongImageV
               {result.failedImages.map((src) => <li key={src}>{src}</li>)}
             </ul>
             <button className="ya-link-btn" onClick={() => setRetry((value) => value + 1)}>{t('common.retry')}</button>
+            <button type="button" className="ya-link-btn ml-3" data-long-review disabled={pending} onClick={onPublish}>{t('preflight.checkFailed')}</button>
           </div>
         ) : null}
         <GraphicsReadinessNotice kind="long" graphics={graphics} onRetryMath={onRetryMath} onRetryDiagrams={onRetryDiagrams} />

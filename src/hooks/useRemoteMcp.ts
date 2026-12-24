@@ -88,7 +88,7 @@ export function useRemoteMcp({ docs, activeId, setDocs }: {
       if (expected && (local.content !== expected.content || local.name !== expected.name)) return prev
       if (local.content === snap.doc.content && local.name === snap.doc.name && local.remoteMcp.baseHash === snap.doc.hash && local.remoteMcp.name === snap.doc.name) return prev
       return prev.map((d) => d.id === id
-        ? { ...d, content: snap.doc.content, name: snap.doc.name, updatedAt: snap.doc.updatedAt, remoteMcp: bindingOf(snap) } : d)
+        ? { ...d, content: snap.doc.content, name: snap.doc.name, autoName: d.name === snap.doc.name && d.autoName, updatedAt: snap.doc.updatedAt, remoteMcp: bindingOf(snap) } : d)
     })
   }, [setDocs])
 
@@ -229,7 +229,7 @@ export function useRemoteMcp({ docs, activeId, setDocs }: {
         if (!live || live.remoteMcp?.id !== remote.connection.id) return prev
         // Keep-both takes the latest local body, including typing during the read.
         if (choice === 'remote' && (live.content !== local.content || live.name !== local.name)) return prev
-        const next = prev.map((d) => d.id === activeId ? { ...d, ...remote.doc, remoteMcp: bindingOf(remote) } : d)
+        const next = prev.map((d) => d.id === activeId ? { ...d, ...remote.doc, autoName: d.name === remote.doc.name && d.autoName, remoteMcp: bindingOf(remote) } : d)
         if (choice === 'both') next.push({ ...createDoc(), name: `${live.name.slice(0, 186)}${t('mcp.version.local')}`, content: live.content, layout: live.layout, autoName: false })
         return next
       })

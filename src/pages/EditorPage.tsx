@@ -1,7 +1,7 @@
 import { ReedError, isReedImageUnavailable, readReedImage, saveReedImage, isReedLocal } from '@/lib/reed-assets'
 import { showPackageReceipt } from '@/lib/reed-receipt'
 import { keepParagraphs } from '@/lib/plain-paste'
-import { lazy, Suspense, useCallback, useEffect, useDeferredValue, useMemo, useRef, useState } from 'react'
+import { lazy, Suspense, useCallback, useEffect, useDeferredValue, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { useLocation, useNavigate, useSearchParams } from 'react-router'
 import { Toaster, toast } from 'sonner'
 import {
@@ -17,6 +17,7 @@ import MarkdownToolbar, { type BrushMode, type ToolbarAction, type ToolbarState 
 import PreviewPane from '@/components/PreviewPane'
 import SidePanel, { type SidePanelTab } from '@/components/SidePanel'
 import type { PublishAction } from '@/components/PublishPreflight'
+import { withVisibleUrls, type StaticOutput } from '@/lib/static-output'
 import { buildPreflight, type DiagramState, type PreflightLocation, type PreflightReport } from '@/lib/preflight'
 import { useSyncScroll, type PreviewScrollHandle } from '@/hooks/useSyncScroll'
 import { createMathRenderer, documentFormulas, type MathSnapshot } from '@/lib/math'
@@ -102,6 +103,7 @@ import { useCardTemplates } from '@/hooks/useCardTemplates'
 import { withTemplate, type CardOptions } from '@/lib/cards'
 import { isPublicCardTemplateId } from '@/lib/public-card-templates'
 import { MOTION_EMBED_URL } from '@/lib/motion'
+import MotionFrame from '@/components/MotionFrame'
 import {
   reconcileCardOptions,
 } from '@/lib/card-options'
@@ -133,6 +135,14 @@ function plainTextOf(html: string): string {
 // 留着，下次打开先按 defaultSize 恢复。
 const LAYOUT_KEY = 'mopai.layout.v1'
 type ImportKind = 'markdown' | 'docx' | 'bundle' | 'reed'
+
+interface PublishRequest {
+  kind: PublishAction
+  index?: number
+  output?: StaticOutput
+  report: PreflightReport
+  isCurrent: () => boolean
+}
 const IMPORT_ACCEPT: Record<ImportKind, string> = {
   markdown: '.md,.markdown,.txt',
   docx: '.docx',
@@ -225,7 +235,6 @@ export default function EditorPage() {
   const [motionOpen, setMotionOpen] = useState(false)
   /** Created on first use and kept mounted, so the composer keeps its work. */
   const [motionMounted, setMotionMounted] = useState(false)
-  const [motionReady, setMotionReady] = useState(false)
   const cardTemplates = useCardTemplates({
     loadPublic: previewMode === 'cards' || previewMode === 'long',
     kind: previewMode === 'long' ? 'long' : 'card',
@@ -313,6 +322,10 @@ export default function EditorPage() {
     addDoc,
     addSampleDoc,
     removeDoc,
+    trashDocs,
+    trashError,
+    restoreDoc,
+    purgeDoc,
     undoRemove,
     saveCurrentToDrafts,
     importBundle,
@@ -484,12 +497,19 @@ export default function EditorPage() {
   const diagramErrors = useRef(new Map<string, string>())
   /** Bumped after a failure or a retry; it is the signal behind both mutable refs. */
   const [diagramRevision, setDiagramRevision] = useState(0)
-  /** The publish check the author is looking at, if any. */
-  const [preflightReport, setPreflightReport] = useState<PreflightReport | null>(null)
-  /** What the check was opened for, clicked through once the author agrees. */
-  const pendingPublish = useRef<PublishAction | null>(null)
-  /** The article that check belongs to; a switch makes the findings stale. */
-  const pendingPublishDoc = useRef<string | null>(null)
+  const [pendingPublish, setPendingPublish] = useState<PublishRequest | null>(null)
+  const [urlPreview, setUrlPreview] = useState<{ id: string; mode: string } | null>(null)
+  const urlsShown = urlPreview?.id === activeId && urlPreview?.mode === previewMode
+  const staticDoc = useMemo(() => urlsShown ? withVisibleUrls(parsed) : parsed, [parsed, urlsShown])
+  const onHideUrls = urlsShown ? () => setUrlPreview(null) : undefined
+  // Invalidate the originating click even if the author switches away and back
+  // during an asynchronous image export or while the dialog is still open.
+  const publishVersion = useRef(0)
+  useLayoutEffect(() => {
+    return () => { publishVersion.current++ }
+  }, [activeId, activeDoc?.content, activeDoc?.contentLoaded, activeDoc?.name, previewMode, motionOpen, theme.id,
+    layout.sig.layout, layout.sig.proof, layout.sig.review, layout.picks, cardOptions.ratio, cardOptions.template, cardOptions.background,
+    longOptions.template, longOptions.variant, longOptions.width, longOptions.format, urlsShown])
 
   const showSample = contentReadable && !activeDoc?.content && !deferredContent
   const sample = useMemo(() => showSample ? parseMarkdown(t('start.example')) : null, [showSample, t])
@@ -843,16 +863,24 @@ export default function EditorPage() {
   }
 
   /** The article's publish state right now, from the source on screen. */
-  const buildPreflightReport = (article: Doc, snapshot: MathSnapshot): PreflightReport => {
-    const { stats } = renderDoc(article, theme, layout.sig, resolveImgSrc, (tex, display) =>
-      snapshot.get(tex, display), resolveDiagram)
+  const buildPreflightReport = (article: Doc, snapshot: MathSnapshot, output?: StaticOutput): PreflightReport => {
+    const warnings = output ? [] : renderDoc(article, theme, layout.sig, resolveImgSrc, (tex, display) =>
+      snapshot.get(tex, display), resolveDiagram).stats.warnings
+    const assets = collectMaterials(article, resolveDiagram)
     return buildPreflight({
       blocks: article.blocks,
-      materials: collectMaterials(article, resolveDiagram),
+      materials: assets,
+      // Raster exports can still render a cached original after host failure.
+      failedImageSources: output ? undefined : new Set(assets.filter(m => isReedImageUnavailable(m.src)).map(m => m.src)),
       mathStatus: (tex, display) => snapshot.status(tex, display),
       mathEngineUnavailable: snapshot.engineUnavailable(),
       diagrams: diagramStates(article.blocks),
-      rendererWarnings: stats.warnings,
+      rendererWarnings: warnings,
+      staticOutput: output,
+      resolveImage: resolveImgSrc,
+      urlsShown,
+      sampleSignature: Object.values(layout.sig).some((name) => name.trim() === 'Yoru')
+        && (Boolean(output) || theme.signature(layout.sig).includes('Yoru')),
     })
   }
 
@@ -886,7 +914,7 @@ export default function EditorPage() {
 
   const handleCopy = () => void startPublish('copy')
 
-  const exportHtml = async (kind: 'clean' | 'page', allowUnfinished: boolean, notices?: PreflightReport) => {
+  const exportHtml = async (kind: 'clean' | 'page', isCurrent: () => boolean, allowUnfinished: boolean, notices?: PreflightReport) => {
     // A download is the last irreversible step here; the placeholder check is
     // therefore repeated even when the caller already looked a moment ago.
     const blocked = blockedBodyReason()
@@ -895,6 +923,10 @@ export default function EditorPage() {
       return
     }
     const { safeFilename } = await import('@/lib/import-export')
+    if (!isCurrent() || blockedBodyReason()) {
+      toast.error(t('preflight.changed'))
+      return
+    }
     const { article, doc, snapshot } = currentArticle()
     const name = doc?.name || t('io.fallbackArticle')
     const { html } = renderDoc(article, theme, layout.sig, resolveImgSrc, (tex, display) =>
@@ -925,13 +957,13 @@ export default function EditorPage() {
   }
 
   /**
-   * The one gate in front of copy and both HTML exports.
+   * The one gate in front of copy, both HTML exports and static images.
    *
    * A finished article goes straight through without a dialog. Anything else
    * puts the article's real state on screen first, because a toast that slides
    * away is how an unfinished formula used to reach the clipboard.
    */
-  const startPublish = (kind: PublishAction) => {
+  const startPublish = (kind: PublishAction, index?: number) => {
     if (contentReadable && !activeDoc?.content.trim()) {
       toast.info(t('start.empty'))
       return
@@ -943,10 +975,21 @@ export default function EditorPage() {
       toast.error(blocked)
       return
     }
-    const { article, snapshot } = currentArticle()
-    const report = buildPreflightReport(article, snapshot)
+    const { article, snapshot, doc } = currentArticle()
+    const version = publishVersion.current
+    const image = kind === 'single' || kind === 'cards' || kind === 'long'
+    const readOutput = () => kind === 'long' ? longImageViewRef.current?.output() : cardsViewRef.current?.output(index)
+    const output = image ? readOutput() ?? undefined : undefined
+    if (image && (!output || doc?.content !== deferredContent || output.kind !== kind)) {
+      toast.info(t('preflight.changed'))
+      return
+    }
+    const isCurrent = () => version === publishVersion.current && doc?.id === activeIdRef.current
+      && (!output || readOutput()?.revision === output.revision)
+    const report = buildPreflightReport(article, snapshot, output)
+    const request = { kind, index, output, report, isCurrent }
     if (!report.gates) {
-      runPublish(kind, false, report)
+      runPublish(request, false, report)
       return
     }
     // A loader that gave up on its own gets another chance before we report a
@@ -956,57 +999,38 @@ export default function EditorPage() {
     for (const f of documentFormulas(article.blocks)) {
       if (snapshot.status(f.tex, f.display) === 'pending') void mathRenderer.warm(f.tex, f.display)
     }
-    pendingPublish.current = kind
-    pendingPublishDoc.current = activeIdRef.current
-    setPreflightReport(report)
+    setPendingPublish(request)
   }
 
-  const runPublish = (kind: PublishAction, allowUnfinished: boolean, notices?: PreflightReport) => {
+  const runPublish = ({ kind, index, isCurrent }: PublishRequest, allowUnfinished: boolean, notices?: PreflightReport) => {
     if (kind === 'copy') void copyArticle(notices)
-    else void exportHtml(kind, allowUnfinished, notices)
+    else if (kind === 'long') longImageViewRef.current?.export(isCurrent)
+    else if (kind === 'cards' || kind === 'single') cardsViewRef.current?.export(index, isCurrent)
+    else void exportHtml(kind, isCurrent, allowUnfinished, notices)
   }
 
-  /**
-   * Run what the panel was opened for. Without an override the check is redone
-   * on the article as it stands now, so a blocker that appeared while the panel
-   * was open is shown instead of being copied as if it had never been seen.
-   */
-  const confirmPublish = ({ allowUnfinished }: { allowUnfinished: boolean }) => {
-    const kind = pendingPublish.current
-    if (!kind) return
-    // The panel belongs to the article it was opened on. Switching articles
-    // while it was up means these findings no longer describe the open one:
-    // start the check over instead of copying the new article behind old advice.
-    if (pendingPublishDoc.current !== activeIdRef.current) {
-      pendingPublish.current = null
-      pendingPublishDoc.current = null
-      setPreflightReport(null)
-      startPublish(kind)
-      return
-    }
-    // The body can have gone away while the panel was open (a retry failed, a
-    // logout kept a stub). Check again here, not only when the click opened it.
+  const closeCurrentCheck = () => {
+    setPendingPublish(null)
     const blocked = blockedBodyReason()
-    if (blocked) {
-      pendingPublish.current = null
-      pendingPublishDoc.current = null
-      setPreflightReport(null)
-      toast.error(blocked)
+    if (blocked || !pendingPublish?.isCurrent()) {
+      toast.error(blocked || t('preflight.changed'))
+      return false
+    }
+    return true
+  }
+
+  /** Never accept a new failure on the strength of an earlier acknowledgement. */
+  const confirmPublish = ({ allowUnfinished }: { allowUnfinished: boolean }) => {
+    if (!pendingPublish || !closeCurrentCheck()) return
+    const { article, snapshot } = currentArticle()
+    const fresh = buildPreflightReport(article, snapshot, pendingPublish.output)
+    const reviewed = new Set(pendingPublish.report.items.map((item) => item.id))
+    if (fresh.mustFix || (!allowUnfinished && fresh.blockers.length) ||
+      [...fresh.blockers, ...fresh.warnings].some((item) => !reviewed.has(item.id))) {
+      setPendingPublish({ ...pendingPublish, report: fresh })
       return
     }
-    if (!allowUnfinished) {
-      const { article, snapshot } = currentArticle()
-      const fresh = buildPreflightReport(article, snapshot)
-      // Only a blocker that appeared while the panel was up keeps it open. The
-      // warnings were just read and accepted; asking for that again would make
-      // the acknowledged path impossible to finish.
-      if (fresh.blockers.length) {
-        setPreflightReport(fresh)
-        return
-      }
-    }
-    setPreflightReport(null)
-    runPublish(kind, allowUnfinished)
+    runPublish(pendingPublish, allowUnfinished && fresh.blockers.length > 0)
   }
 
   /**
@@ -1020,8 +1044,22 @@ export default function EditorPage() {
   }, [phone])
 
   const jumpToLocation = (location: PreflightLocation) => {
-    setPreflightReport(null)
+    if (!closeCurrentCheck()) return
     if (location.line !== undefined) jumpToEditorLine(location.line)
+    if (location.panel) {
+      setSideTab(location.panel)
+      if (phone) setPane('side')
+      else if (medium) setSideDrawerOpen(true)
+      else setPanelOpen(true)
+      requestAnimationFrame(() => {
+        const field = location.panel === 'titles'
+          ? document.querySelector<HTMLElement>('[role="tabpanel"][data-state="active"] input.ya-input')
+          : Array.from(document.querySelectorAll<HTMLElement>('[data-material-jump]'))
+            .find((item) => item.dataset.materialJump === location.figure)
+        field?.focus({ preventScroll: true })
+        field?.scrollIntoView({ block: 'center' })
+      })
+    }
   }
 
   const handleExport = (kind: 'clean' | 'page' | 'markdown' | 'bundle' | 'reed' | 'reed-all') => {
@@ -2097,14 +2135,16 @@ export default function EditorPage() {
   const longLoadedVersion = cardTemplates.templates.length + cardTemplates.publicTemplates.length + (cardTemplates.loading ? 0 : 1)
   const previewPaneBody = previewMode === 'cards' ? (
     <Suspense fallback={<div className="p-4 text-ink-2" role="status">{t('cards.measuring')}</div>}>
-      <CardsView key={activeId} ref={cardsViewRef} doc={parsed} source={deferredContent} title={activeDoc?.name ?? ''} accent={theme.ui.accent}
+      <CardsView key={activeId} ref={cardsViewRef} doc={staticDoc} source={deferredContent} title={activeDoc?.name ?? ''} accent={theme.ui.accent}
+        onPublish={(index) => startPublish(index === undefined ? 'cards' : 'single', index)} onHideUrls={onHideUrls}
         sig={layout.sig} math={mathSvgs} resolveDiagram={resolveDiagram} diagramStates={viewDiagramStates}
         onRetryMath={retryMath} onRetryDiagrams={retryDiagrams}
         options={cardOptions} onStatusChange={setCardsStatus} />
     </Suspense>
   ) : previewMode === 'long' ? (
     <Suspense fallback={<div className="p-4 text-ink-2" role="status">{t('long.measuring')}</div>}>
-      <LongImageView key={activeId} ref={longImageViewRef} doc={parsed} source={deferredContent} title={activeDoc?.name ?? ''}
+      <LongImageView key={activeId} ref={longImageViewRef} doc={staticDoc} source={deferredContent} title={activeDoc?.name ?? ''}
+        onPublish={() => startPublish('long')} onHideUrls={onHideUrls}
         sig={layout.sig} math={mathSvgs} resolveDiagram={resolveDiagram} options={longOptions}
         diagramStates={viewDiagramStates} onRetryMath={retryMath} onRetryDiagrams={retryDiagrams}
         template={longTemplate} loadedVersion={longLoadedVersion} onStatusChange={setLongStatus} />
@@ -2187,6 +2227,11 @@ export default function EditorPage() {
     <div data-layout-mode={mode} className="ya-page ya-viewport ya-safe-x ya-safe-b flex flex-col overflow-hidden">
       <TopBar
         docs={docs}
+        setDocs={setDocs}
+        trashDocs={trashDocs}
+        trashError={trashError}
+        onRestoreDoc={restoreDoc}
+        onPurgeDoc={purgeDoc}
         activeId={activeId}
         docName={activeDoc?.name || ''}
         onRename={(name) => {
@@ -2253,11 +2298,11 @@ export default function EditorPage() {
         cardsReady={cardsStatus.ready}
         cardsExporting={cardsStatus.busy}
         cardsProgress={cardsStatus.progress}
-        onExportAll={() => cardsViewRef.current?.exportAll()}
+        onExportAll={() => startPublish('cards')}
         longReady={longStatus.ready}
         longExporting={longStatus.busy}
         longProgress={{ done: longStatus.progress.done, total: longStatus.progress.total }}
-        onExportLong={() => longImageViewRef.current?.export()}
+        onExportLong={() => startPublish('long')}
         onCancelLong={() => longImageViewRef.current?.cancel()}
         phone={phone}
         wide={wide}
@@ -2394,20 +2439,7 @@ export default function EditorPage() {
               </div>
             </div>
           ) : (
-            <>
-              {!motionReady && (
-                <p className="pointer-events-none absolute inset-0 z-10 flex items-center justify-center text-[13px] text-ink-3" role="status">
-                  {t('motion.loading')}
-                </p>
-              )}
-              <iframe
-                data-motion-frame
-                src={MOTION_EMBED_URL}
-                title={t('motion.frameTitle')}
-                onLoad={() => setMotionReady(true)}
-                className={`h-full w-full border-0 ${motionReady ? '' : 'invisible'}`}
-              />
-            </>
+            <MotionFrame src={MOTION_EMBED_URL} onBack={() => setMotionOpen(false)} />
           )}
         </div>
       )}
@@ -2431,12 +2463,18 @@ export default function EditorPage() {
           <OnboardingTour run={tourRun} onEnd={endTour} />
         </Suspense>
       )}
-      {preflightReport !== null && (
+      {pendingPublish !== null && (
         <Suspense fallback={null}>
           <PublishPreflight
-            report={preflightReport}
-            action={pendingPublish.current ?? 'copy'}
-            onClose={() => setPreflightReport(null)}
+            report={pendingPublish.report}
+            action={pendingPublish.kind}
+            onClose={() => setPendingPublish(null)}
+            onShowUrls={() => {
+              if (!closeCurrentCheck()) return
+              setUrlPreview({ id: activeId, mode: previewMode })
+              if (phone) setPane('preview')
+              toast.info(t('preflight.urlsShown'))
+            }}
             onConfirm={confirmPublish}
             onJump={jumpToLocation}
           />

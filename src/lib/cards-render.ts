@@ -15,7 +15,7 @@ export function inline(segs: InlineSeg[]): string {
     if (seg.mark) text = `<mark>${text}</mark>`
     if (seg.italic) text = `<em>${text}</em>`
     if (seg.strike) text = `<del>${text}</del>`
-    if (seg.link) text = `<span class="xhs-link">${text}</span>`
+    if (seg.link) text = `<span class="xhs-link" data-reed-link="${esc(seg.link)}">${text}</span>`
     return text
   }).join('')
 }
@@ -60,7 +60,7 @@ export function renderCardArticle(doc: Doc, options: {
   root.dataset.night = String(options.dark)
   const lines = options.source.replace(/\r\n?/g, '\n').split('\n')
   const maxImageHeight = Math.floor((options.height - metrics.padTop - metrics.padBottom) * 0.72)
-  const image = (src: string, alt: string) => `<figure>${src
+  const image = (src: string, alt: string, occurrence?: number) => `<figure${occurrence ? ` data-reed-figure="${occurrence}"` : ''}>${src
     ? `<img src="${esc(options.resolveImage(src))}" alt="${esc(alt)}" style="max-height:${maxImageHeight}px">`
     : `<p class="xhs-placeholder">${esc(t('theme.pendingImage'))}</p>`
   }${alt ? `<figcaption>${esc(alt)}</figcaption>` : ''}</figure>`
@@ -96,11 +96,11 @@ export function renderCardArticle(doc: Doc, options: {
         }
         return `<pre><code>${esc(block.code)}</code></pre>`
       }
-      case 'image': return image(block.src, block.alt)
+      case 'image': return image(block.src, block.alt, block.occurrence)
       // A static card presents every image; a horizontal carousel cannot be
       // swiped inside a PNG. Separate figures also give pagination useful units.
       case 'carousel':
-      case 'gallery': return block.items.map((item) => image(item.src, item.alt)).join('')
+      case 'gallery': return block.items.map((item) => image(item.src, item.alt, item.occurrence)).join('')
       case 'math': return `<div class="xhs-math">${options.resolveMath(block.tex, block.display) ?? `<pre>${esc(block.tex)}</pre>`}</div>`
       case 'signature': return `<p class="xhs-signature">${Object.values(options.sig).filter(Boolean).map(esc).join(' · ')}</p>`
       case 'hr': return lines[block.line]?.trim() === '---' ? '<hr data-card-break>' : '<hr>'

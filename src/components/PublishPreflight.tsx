@@ -4,7 +4,7 @@ import { useI18n } from '@/hooks/useI18n'
 import type { PreflightItem, PreflightLocation, PreflightReport } from '@/lib/preflight'
 
 /** What the author was trying to do when the check opened. */
-export type PublishAction = 'copy' | 'clean' | 'page'
+export type PublishAction = 'copy' | 'clean' | 'page' | 'single' | 'cards' | 'long'
 
 interface Props {
   report: PreflightReport | null
@@ -14,6 +14,7 @@ interface Props {
   onConfirm: (options: { allowUnfinished: boolean }) => void
   /** Move the editor to whatever the item is about. */
   onJump: (location: PreflightLocation) => void
+  onShowUrls: () => void
 }
 
 const SEVERITY_STYLE: Record<PreflightItem['severity'], string> = {
@@ -38,7 +39,7 @@ function severityLabel(severity: PreflightItem['severity']): 'preflight.blocker'
  * output button only runs once the author has seen all of it. Renderer warnings
  * arrive as finished sentences, so they are shown verbatim.
  */
-export default function PublishPreflight({ report, action, onClose, onConfirm, onJump }: Props) {
+export default function PublishPreflight({ report, action, onClose, onConfirm, onJump, onShowUrls }: Props) {
   const { t } = useI18n()
   const [ack, setAck] = useState<{ report: PreflightReport | null; value: boolean }>({ report: null, value: false })
   // A fresh check is a fresh decision: an acknowledgement only counts for the
@@ -49,8 +50,10 @@ export default function PublishPreflight({ report, action, onClose, onConfirm, o
   if (!report) return null
 
   const blocked = report.blockers.length > 0
-  const needsAck = report.warnings.length > 0
+  const needsAck = report.warnings.length > 0 && !report.mustFix
   const canRun = !blocked && (!needsAck || acknowledged)
+  const image = action === 'single' || action === 'cards' || action === 'long'
+  const hasLinks = report.warnings.some((item) => item.code === 'static-link')
 
   const sections: { key: string; label: 'preflight.blockerSection' | 'preflight.warningSection' | 'preflight.noteSection' | 'preflight.unverifiableSection'; items: PreflightItem[] }[] = [
     { key: 'blocker', label: 'preflight.blockerSection', items: report.blockers },
@@ -59,23 +62,20 @@ export default function PublishPreflight({ report, action, onClose, onConfirm, o
     { key: 'unverifiable', label: 'preflight.unverifiableSection', items: report.unverifiable },
   ]
 
-  const runLabel =
-    action === 'copy'
-      ? blocked
-        ? t('preflight.overrideCopy')
-        : t('preflight.goCopy')
-      : blocked
-        ? t('preflight.overrideExport')
-        : action === 'clean'
-          ? t('preflight.goClean')
-          : t('preflight.goPage')
+  const labels = {
+    copy: 'preflight.goCopy', clean: 'preflight.goClean', page: 'preflight.goPage',
+    single: 'preflight.goSingle', cards: 'preflight.goCards', long: 'preflight.goLong',
+  } as const
+  const runLabel = blocked
+    ? t(action === 'copy' ? 'preflight.overrideCopy' : 'preflight.overrideExport')
+    : t(labels[action])
 
   return (
     <Dialog open onOpenChange={(open) => { if (!open) onClose() }}>
-      <DialogContent data-preflight className="max-h-[90vh] overflow-y-auto !bg-surface-base sm:max-w-lg">
+      <DialogContent data-preflight data-preflight-action={action} className="max-h-[90dvh] grid-cols-1 overflow-y-auto !bg-surface-base p-4 sm:max-w-lg sm:p-6">
         <DialogHeader>
           <DialogTitle>{t('preflight.title')}</DialogTitle>
-          <DialogDescription className="text-ink-3">{t('preflight.intro')}</DialogDescription>
+          <DialogDescription className="text-ink-3">{t(image ? 'preflight.imageIntro' : 'preflight.intro')}</DialogDescription>
         </DialogHeader>
 
         <div className="space-y-4">
@@ -88,10 +88,10 @@ export default function PublishPreflight({ report, action, onClose, onConfirm, o
                 <ul className="space-y-2">
                   {section.items.map((item) => (
                     <li key={item.id} data-preflight-item={item.code} className="ya-well flex items-start gap-2 p-3 text-[12px] leading-relaxed">
-                      <span className={`shrink-0 rounded px-1.5 py-0.5 text-[10px] font-semibold ${SEVERITY_STYLE[item.severity]}`}>
+                      <span className={`hidden shrink-0 rounded px-1.5 py-0.5 text-xs font-semibold sm:inline ${SEVERITY_STYLE[item.severity]}`}>
                         {t(severityLabel(item.severity))}
                       </span>
-                      <div className="min-w-0 flex-1 space-y-0.5">
+                      <div className="min-w-0 flex-1 space-y-0.5 [overflow-wrap:anywhere]">
                         <p className="font-semibold text-ink-1">{t(item.titleKey, item.titleParams)}</p>
                         <p className="text-ink-2">{item.text ?? t(item.detailKey, item.detailParams)}</p>
                         {item.location?.line !== undefined && (
@@ -103,9 +103,9 @@ export default function PublishPreflight({ report, action, onClose, onConfirm, o
                           type="button"
                           data-preflight-jump={item.code}
                           onClick={() => onJump(item.location!)}
-                          className="ya-btn ya-btn-secondary ya-btn-sm shrink-0"
+                          className="ya-btn ya-btn-secondary ya-btn-sm shrink-0 max-sm:min-h-11"
                         >
-                          {t('preflight.jump')}
+                          {t(item.location.panel === 'titles' ? 'preflight.signature.edit' : 'preflight.jump')}
                         </button>
                       )}
                     </li>
@@ -116,6 +116,11 @@ export default function PublishPreflight({ report, action, onClose, onConfirm, o
           )}
         </div>
 
+        {hasLinks && (
+          <button type="button" data-preflight-show-urls className="ya-btn ya-btn-secondary justify-self-start max-sm:min-h-11" onClick={onShowUrls}>
+            {t('preflight.showUrls')}
+          </button>
+        )}
         {/* The acknowledgement is the "I chose this" record for warnings; a
             blocker has no such thing, only an explicit override below. */}
         {needsAck && (
@@ -132,19 +137,19 @@ export default function PublishPreflight({ report, action, onClose, onConfirm, o
         )}
 
         <div className="flex flex-wrap items-center justify-end gap-2">
-          <button type="button" onClick={onClose} className="ya-btn ya-btn-secondary" data-preflight-cancel>
+          <button type="button" onClick={onClose} className="ya-btn ya-btn-secondary max-sm:min-h-11" data-preflight-cancel>
             {t('preflight.cancel')}
           </button>
-          <button
+          {!report.mustFix && <button
             type="button"
             data-preflight-go
             data-preflight-state={blocked ? 'override' : canRun ? 'ready' : 'needs-ack'}
             disabled={!blocked && !canRun}
             onClick={() => onConfirm({ allowUnfinished: blocked })}
-            className={`ya-btn ${blocked ? 'ya-btn-secondary' : 'ya-btn-primary'}`}
+            className={`ya-btn max-sm:min-h-11 max-sm:whitespace-normal ${blocked ? 'ya-btn-secondary' : 'ya-btn-primary'}`}
           >
             {runLabel}
-          </button>
+          </button>}
         </div>
       </DialogContent>
     </Dialog>

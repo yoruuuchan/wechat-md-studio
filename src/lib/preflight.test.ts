@@ -133,6 +133,21 @@ describe('unfinished rendering blocks the output', () => {
 })
 
 describe('images the author has to decide about', () => {
+  it('prevents publishing a local backup even with an unfinished-output override', () => {
+    const r = report('![photo](reed-local:00000000-0000-0000-0000-000000000001)')
+    expect(r.blockers[0]).toMatchObject({ code: 'image-offline', location: { line: 0, panel: 'materials' } })
+    expect(r.mustFix).toBe(true)
+    expect(report('![a](http://localhost/a.jpg)').mustFix).toBe(false)
+  })
+
+  it('only reports a default credit if the article actually includes it', () => {
+    expect(report('Yoru', { sampleSignature: true }).gates).toBe(false)
+    expect(report('@signature', { sampleSignature: false }).gates).toBe(false)
+    expect(report('@signature', { sampleSignature: true }).warnings[0]).toMatchObject({
+      code: 'sample-signature', location: { line: 0, panel: 'titles' },
+    })
+  })
+
   it('marks an empty slot as an ignorable warning that can be located', () => {
     const r = report('# 标题\n\n![封面]()\n')
     expect(r.blockers).toHaveLength(0)
