@@ -7,6 +7,8 @@ import { fencedRanges, isInFence, type Range } from './fences'
 import { commentRanges, isInComment } from './comments'
 import { inlineImageEnd, parseMarkdown } from './parse'
 import { t } from './i18n'
+import { typographySchema, type Typography } from '@contracts/typography'
+import { withTypography } from './typography'
 
 // 盒式模块的前后空行由 pushBlock(boxed=true) 统一插入
 
@@ -62,7 +64,10 @@ export function renderDoc(
   resolveImg: ImageResolver = (s) => s,
   resolveMath: MathResolver = () => null,
   resolveDiagram: DiagramResolver = () => null,
+  typography?: Typography,
 ): { html: string; stats: RenderStats; blockOffsets: number[] } {
+  const prefs = typography && typographySchema.safeParse(typography).data
+  if (prefs && Object.keys(prefs).length) theme = withTypography(theme, prefs)
   const warnings: string[] = []
   const links = createLinkRegistry()
   let chars = 0
@@ -71,6 +76,14 @@ export function renderDoc(
   let galleries = 0
   let headingNo = 0
   let imageNo = 0
+
+  const figureCaption = (caption: string, placeholder = false) => {
+    if (!prefs) return caption
+    const prefix = t('render.figureNo', { n: imageNo })
+    if (prefs.imageCaptions === false && !placeholder) return prefs.imageNumbers ? prefix : ''
+    return prefs.imageNumbers === false && caption.startsWith(prefix)
+      ? caption.slice(prefix.length).trimStart() : caption
+  }
 
   // Every part remembers which block produced it. Spacer paragraphs inherit
   // their block's index, so a boxed module maps to the whitespace above it -
@@ -133,9 +146,10 @@ export function renderDoc(
         break
       }
       case 'heading': {
-        headingNo += b.numbered ? 1 : 0
+        const numbered = prefs?.headingNumbering ?? b.numbered
+        headingNo += numbered ? 1 : 0
         chars += b.title.length + b.kicker.length
-        parts.push({ html: theme.heading(b.numbered ? headingNo : null, b.kicker, b.title), block: bi })
+        parts.push({ html: theme.heading(numbered ? headingNo : null, b.kicker, b.title), block: bi })
         break
       }
       case 'subheading':
@@ -161,7 +175,8 @@ export function renderDoc(
         const alt = b.alt || t('render.untitledImage')
         if (!b.alt) warnings.push(t('render.warn.imageNoAlt', { n: imageNo }))
         const caption = t('render.captionImage', { n: imageNo, alt })
-        parts.push({ html: theme.imageBlock(b.src ? resolveImg(b.src) : '', caption), block: bi })
+        const src = b.src ? resolveImg(b.src) : ''
+        parts.push({ html: theme.imageBlock(src, figureCaption(caption, !src)), block: bi })
         break
       }
       case 'carousel': {
@@ -177,7 +192,7 @@ export function renderDoc(
         // Carousel slides go through the same resolver as single images; skipping
         // it left `img:key` untouched and the slides rendered as broken images.
         const items = b.items.map((it) => ({ ...it, src: it.src ? resolveImg(it.src) : '' }))
-        pushBlock(theme.carousel(b.title, caption, items, b.ratio), true, bi)
+        pushBlock(theme.carousel(b.title, figureCaption(caption), items, b.ratio), true, bi)
         break
       }
       case 'gallery': {
@@ -193,7 +208,7 @@ export function renderDoc(
         // Same resolver as single images and carousel slides: without it the
         // cells keep a raw `img:key` and render as broken images.
         const items = b.items.map((it) => ({ ...it, src: it.src ? resolveImg(it.src) : '' }))
-        pushBlock(ext(theme).gallery(b.title, caption, items, b.ratio, b.cols), true, bi)
+        pushBlock(ext(theme).gallery(b.title, figureCaption(caption), items, b.ratio, b.cols), true, bi)
         break
       }
       case 'signature':
@@ -242,7 +257,8 @@ export function renderDoc(
           imageNo++
           if (!diagram.title) warnings.push(t('render.warn.diagramTitle', { n: imageNo }))
           const caption = t('render.captionDiagram', { n: imageNo, title: diagram.title || t('render.defaultDiagramTitle') })
-          parts.push({ html: theme.imageBlock(resolveImg(ref), caption), block: bi })
+          const src = resolveImg(ref)
+          parts.push({ html: theme.imageBlock(src, figureCaption(caption, !src)), block: bi })
         } else {
           // Still rasterizing, invalid syntax, or no account to upload with. The
           // source is the useful thing to show in all three cases.
