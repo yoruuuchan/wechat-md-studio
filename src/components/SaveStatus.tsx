@@ -39,8 +39,7 @@ interface Props {
   onRetryCloud: () => void
   onOpenConflict: () => void
   onSaveDraft: () => void
-  onLogin: () => void
-  onExport: (kind: 'markdown' | 'bundle') => void
+  onExport: (kind: 'markdown' | 'bundle' | 'reed' | 'reed-all') => void
   remoteConnected?: boolean
   /**
    * Narrow layout: the trigger shares a crowded bar, so it takes the width its
@@ -163,7 +162,8 @@ export function SaveStatus(p: Props) {
           {status.cloud === 'error' && <button data-save-retry-cloud onClick={() => runAndClose(p.onRetryCloud)} className="ya-btn ya-btn-secondary ya-btn-sm">{t('saveStatus.retryCloud')}</button>}
           {status.cloud === 'conflict' && <button data-save-review-conflict onClick={() => runAndClose(p.onOpenConflict)} className="ya-btn ya-btn-secondary ya-btn-sm">{t('saveStatus.reviewConflict')}</button>}
           {p.signedIn && <button data-save-draft onClick={() => runAndClose(p.onSaveDraft)} disabled={!p.readable || p.saving} className="ya-btn ya-btn-secondary ya-btn-sm">{p.saving ? t('topbar.saving') : t('topbar.save')}</button>}
-          {status.cloud === 'signed-out' && <button onClick={p.onLogin} className="ya-btn ya-btn-secondary ya-btn-sm">{t('topbar.login')}</button>}
+          <button data-save-reed onClick={() => p.onExport('reed')} disabled={!p.readable} className="ya-btn ya-btn-secondary ya-btn-sm">{t('reed.one')}</button>
+          <button data-save-reed-all onClick={() => p.onExport('reed-all')} className="ya-btn ya-btn-secondary ya-btn-sm">{t('reed.all')}</button>
           <button data-save-export onClick={() => p.onExport('markdown')} disabled={!p.readable} className="ya-btn ya-btn-secondary ya-btn-sm">{t('saveStatus.exportMarkdown')}</button>
           <button data-save-export-bundle onClick={() => p.onExport('bundle')} className="ya-btn ya-btn-secondary ya-btn-sm">{t('saveStatus.exportBundle')}</button>
         </div>

@@ -50,7 +50,10 @@ function openDatabase(): DatabaseSync {
       createdAt INTEGER NOT NULL,
       updatedAt INTEGER NOT NULL,
       savedAt INTEGER,
-      hash TEXT
+      deletedAt INTEGER,
+      source TEXT,
+      hash TEXT,
+      layout TEXT
     );
 
     CREATE INDEX IF NOT EXISTS docs_owner_updated
@@ -75,9 +78,13 @@ function openDatabase(): DatabaseSync {
   }
   // …and for the concurrency token (api/lib/doc-hash.ts). NULL on rows written
   // before it existed; runMigrations backfills them so compare-and-swap has a
-  // real value to compare against. Appended last — the schema declares it last.
+  // real value to compare against.
   if (!columns.some((c) => c.name === 'hash')) {
     db.exec('ALTER TABLE docs ADD COLUMN hash TEXT')
+  }
+
+  if (!columns.some((c) => c.name === 'layout')) {
+    db.exec('ALTER TABLE docs ADD COLUMN layout TEXT')
   }
 
   // Same for uploads that arrive without a login: older databases have no

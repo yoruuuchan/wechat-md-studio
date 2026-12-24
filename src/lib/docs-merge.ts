@@ -78,6 +78,16 @@ export function conflictCopyName(name: string): string {
   return t('merge.copyName', { name: (name || t('common.unnamedDoc')).slice(0, 200 - suffix.length) })
 }
 
+// Keep the uploaded copy's server identity, but fold in any edits made while
+// that copy was being created. The upload receipt still describes the old body.
+export function latestConflictCopy(saved: DocRecord, live?: DocRecord): DocRecord {
+  if (!live || live.contentLoaded === false) return saved
+  return {
+    ...saved, name: conflictCopyName(live.name), content: live.content, layout: live.layout,
+    updatedAt: Math.max(live.updatedAt, saved.updatedAt), autoName: false,
+  }
+}
+
 function stubOf(meta: RemoteDocMeta): DocRecord {
   return {
     id: meta.id,
@@ -138,7 +148,7 @@ export async function planMerge(input: MergeInput): Promise<MergePlan> {
       continue
     }
 
-    const sameDocument = meta.hash !== null && (await documentHash(cached.name, cached.content)) === meta.hash
+    const sameDocument = meta.hash !== null && (await documentHash(cached.name, cached.content, cached.layout)) === meta.hash
     if (sameDocument) {
       // Same text on both sides — adopt the cache (no fetch needed) and take
       // the cloud's metadata as truth.
@@ -171,6 +181,7 @@ export async function planMerge(input: MergeInput): Promise<MergePlan> {
       id: uid(),
       name: conflictCopyName(cached.name),
       content: cached.content,
+      layout: cached.layout,
       updatedAt: cached.updatedAt,
       savedAt: null,
       deletedAt: null,

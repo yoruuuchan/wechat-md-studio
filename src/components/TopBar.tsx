@@ -47,8 +47,8 @@ interface Props {
   /** The last article copy landed; shown in place on the copy button. */
   copied: boolean
   onCopy: () => void
-  onExport: (kind: 'clean' | 'page' | 'markdown' | 'bundle') => void
-  onImport: (kind: 'markdown' | 'docx' | 'bundle') => void
+  onExport: (kind: 'clean' | 'page' | 'markdown' | 'bundle' | 'reed' | 'reed-all') => void
+  onImport: (kind: 'markdown' | 'docx' | 'bundle' | 'reed') => void
   importing: boolean
   onOpenReferences: () => void
   panelOpen: boolean
@@ -408,7 +408,6 @@ export default function TopBar(p: Props) {
               onRetryCloud={p.onRetryCloud}
               onOpenConflict={p.onOpenConflict}
               onSaveDraft={p.onSaveDraft}
-              onLogin={p.onLogin}
               onExport={(kind) => p.onExport(kind)}
               remoteConnected={p.remoteConnected}
               compact
@@ -455,14 +454,11 @@ export default function TopBar(p: Props) {
               </button>
             </DropdownMenuTrigger>
             <DropdownMenuContent align="end" className="ya-pop max-h-[min(72vh,560px)] w-64 overflow-y-auto border-none">
-              {!p.signedIn && (
-                <DropdownMenuItem data-more-item="save-draft" onSelect={p.onSaveDraft} disabled={p.saving} className="rounded-lg">
-                  {t('topbar.save')}
+              {p.signedIn && (
+                <DropdownMenuItem data-more-item="drafts" onSelect={p.onOpenDrafts} className="rounded-lg">
+                  {t('topbar.drafts')}
                 </DropdownMenuItem>
               )}
-              <DropdownMenuItem data-more-item="drafts" onSelect={p.onOpenDrafts} className="rounded-lg">
-                {t('topbar.drafts')}
-              </DropdownMenuItem>
               <DropdownMenuItem data-more-item="materials" onSelect={p.onOpenMaterials} className="rounded-lg">
                 {t('topbar.materials')}
               </DropdownMenuItem>
@@ -479,11 +475,20 @@ export default function TopBar(p: Props) {
               <DropdownMenuItem data-more-item="import-docx" data-import="docx" onSelect={() => p.onImport('docx')} className="rounded-lg">
                 {t('topbar.import.docx')}
               </DropdownMenuItem>
+              <DropdownMenuItem data-more-item="import-reed" data-import="reed" onSelect={() => p.onImport('reed')} className="rounded-lg">
+                {t('reed.open')}
+              </DropdownMenuItem>
               <DropdownMenuItem data-more-item="import-bundle" data-import="bundle" onSelect={() => p.onImport('bundle')} className="rounded-lg">
                 {t('topbar.import.bundle')}
               </DropdownMenuItem>
               <DropdownMenuSeparator />
               <p className="ya-eyebrow px-2 pb-1 pt-1.5">{t('topbar.export')}</p>
+              <DropdownMenuItem data-more-item="export-reed" data-export="reed" disabled={!p.readable} onSelect={() => p.onExport('reed')} className="rounded-lg">
+                {t('reed.one')}
+              </DropdownMenuItem>
+              <DropdownMenuItem data-more-item="export-reed-all" data-export="reed-all" onSelect={() => p.onExport('reed-all')} className="rounded-lg">
+                {t('reed.all')}
+              </DropdownMenuItem>
               <DropdownMenuItem data-more-item="export-markdown" data-export="markdown" data-export-blocked={p.readable ? undefined : 'true'} disabled={!p.readable} title={blockedReason ?? undefined} onSelect={() => p.onExport('markdown')} className="rounded-lg">
                 {t('topbar.export.markdown')}
               </DropdownMenuItem>

@@ -3,6 +3,7 @@ import 'fake-indexeddb/auto'
 import {
   __resetLocalStoreForTests,
   createDoc,
+  createSampleDoc,
   loadDocs,
   persistenceStatus,
   readLocalRestoreBase,
@@ -195,7 +196,7 @@ describe('migrating the old localStorage documents', () => {
 
     const loaded = await loadDocs()
     expect(loaded.docs.length).toBe(1)
-    expect(loaded.docs[0].name).toBe('示例稿 · 语法速览')
+    expect(loaded.docs[0].name).toBe('未命名稿件')
     // The raw string is still there: overwriting it would destroy whatever it is.
     expect(storage.getItem(LEGACY_KEY)).toBe('{not json')
     expect(persistenceStatus().failure?.kind).toBe('parse-failed')
@@ -356,43 +357,41 @@ describe('explicit local restore permissions', () => {
 })
 
 describe('loading', () => {
-  it('gives a brand new browser the sample article', async () => {
-    const loaded = await loadDocs()
-    expect(loaded.docs).toHaveLength(1)
-    expect(loaded.docs[0].content).toBe(SAMPLE_DOC)
-    expect(loaded.activeId).toBe(loaded.docs[0].id)
-    expect(storage.getItem('mopai.sample.v1')).toBe('1')
-  })
-
-  it('keeps the sample body after a reload, even when the first autosave has nothing to change', async () => {
+  it('starts a new browser with one real blank article and no example byline', async () => {
     const first = await loadDocs()
-    expect(first.docs[0].content).toBe(SAMPLE_DOC)
-
-    // The editor saves the snapshot it was handed as the page base on mount.
-    // That snapshot is identical to what it loaded, so the save has no diff to
-    // write - the body must already be durable at this point.
+    expect(first.docs).toHaveLength(1)
+    expect(first.docs[0].content).toBe('')
+    expect(first.docs[0].layout?.sig).toEqual({ layout: '', proof: '', review: '' })
+    expect(first.activeId).toBe(first.docs[0].id)
     await saveLocalDocs(first.docs, first.activeId, first.docs)
-
     __resetLocalStoreForTests()
     const second = await loadDocs()
     expect(second.docs).toHaveLength(1)
     expect(second.docs[0].bodyState).toBeUndefined()
     expect(second.docs[0].contentLoaded).not.toBe(false)
-    expect(second.docs[0].content).toBe(SAMPLE_DOC)
+    expect(second.docs[0].content).toBe('')
+    expect(second.docs[0].layout).toEqual(first.docs[0].layout)
+    expect(second.docs[0].autoName).toBe(true)
   })
 
-  it('seeds the sample into a browser that predates it, once', async () => {
-    await saveDocs([doc('a', '自己写的')], 'a')
-    storage.removeItem('mopai.sample.v1')
-    __resetLocalStoreForTests()
-
+  it('keeps an explicitly opened sample alongside the original after reload', async () => {
     const first = await loadDocs()
-    expect(first.docs.map((d) => d.content)).toContain(SAMPLE_DOC)
-    expect(first.docs).toHaveLength(2)
-
+    const sample = createSampleDoc()
+    await saveLocalDocs([sample, ...first.docs], sample.id, first.docs)
     __resetLocalStoreForTests()
     const second = await loadDocs()
     expect(second.docs).toHaveLength(2)
+    expect(second.activeId).toBe(sample.id)
+    expect(second.docs.find(d => d.id === sample.id)?.content).toBe(SAMPLE_DOC)
+    expect(second.docs.find(d => d.id === first.activeId)?.content).toBe('')
+  })
+
+  it('does not insert a sample into an existing library', async () => {
+    await saveDocs([doc('a', '自己写的')], 'a')
+    storage.removeItem('mopai.sample.v1')
+    __resetLocalStoreForTests()
+    const first = await loadDocs()
+    expect(first.docs.map((d) => d.content)).toEqual(['自己写的'])
   })
 
   it.each(['欢迎使用公众号排版助手', '欢迎使用芦苇'])('recognizes an existing %s sample without reseeding or rewriting it', async (marker) => {
@@ -474,9 +473,9 @@ describe('what stays in localStorage', () => {
     expect(persistenceStatus().failure?.kind).toBe('quota')
   })
 
-  it('creates a blank article with the old skeleton', () => {
+  it('creates an empty article free of markup', () => {
     const blank = createDoc()
-    expect(blank.content).toContain('---')
+    expect(blank.content).toBe('')
     expect(blank.savedAt).toBeNull()
     expect(blank.deletedAt).toBeNull()
   })

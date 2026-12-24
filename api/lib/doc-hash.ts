@@ -1,3 +1,4 @@
+import { documentPayload, type ArticleLayout } from '../../contracts/article-layout'
 import { createHash } from "node:crypto";
 
 /**
@@ -10,7 +11,7 @@ export function contentHash(content: string): string {
 
 /**
  * The optimistic-lock token for an article: first 16 hex chars of sha256 over
- * the name and Markdown. Stored in `docs.hash`; both doors use it as the
+ * the name, Markdown and any article layout. Stored in `docs.hash`; both doors use it as the
  * compare-and-swap predicate.
  *
  * Not `updatedAt`: that column is stored at second granularity and carries the
@@ -23,12 +24,9 @@ export function contentHash(content: string): string {
  * browser's autosave) produce the same hash by construction — that is what
  * makes "read the hash on one door, echo it back on the other" meaningful.
  */
-export function documentHash(name: string, content: string): string {
+export function documentHash(name: string, content: string, layout?: ArticleLayout | null): string {
   return createHash("sha256")
-    .update("mopai-document-v2\0", "utf8")
-    .update(name, "utf8")
-    .update("\0", "utf8")
-    .update(content, "utf8")
+    .update(documentPayload(name, content, layout), "utf8")
     .digest("hex")
     .slice(0, 16);
 }

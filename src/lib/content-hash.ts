@@ -1,3 +1,4 @@
+import { documentPayload, type ArticleLayout } from '../../contracts/article-layout'
 /**
  * Browser-side twin of `api/lib/doc-hash.ts`. Both sides must produce identical
  * strings because the server hands out lock tokens that this side compares
@@ -16,9 +17,9 @@ export async function contentHash(content: string): Promise<string> {
   return hex.slice(0, 16)
 }
 
-/** Current version token: the article name and Markdown are one document. */
-export async function documentHash(name: string, content: string): Promise<string> {
-  const bytes = new TextEncoder().encode(`mopai-document-v2\0${name}\0${content}`)
+/** Current version token: the article name, Markdown and layout are one document. */
+export async function documentHash(name: string, content: string, layout?: ArticleLayout | null): Promise<string> {
+  const bytes = new TextEncoder().encode(documentPayload(name, content, layout))
   const digest = await crypto.subtle.digest('SHA-256', bytes)
   let hex = ''
   for (const byte of new Uint8Array(digest)) hex += byte.toString(16).padStart(2, '0')

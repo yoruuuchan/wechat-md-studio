@@ -17,7 +17,8 @@ import {
 import { parseMarkdown } from '@/lib/parse'
 import { renderDoc } from '@/lib/render'
 import { ensureFontSheetsFor } from '@/lib/font-catalog'
-import { loadSettings, saveSettings } from '@/lib/store'
+import { loadActiveId, loadDocs, loadSettings } from '@/lib/store'
+import { previousLayout } from '@/lib/article-layout'
 import { THEME_PREVIEW_DOC } from '@/lib/sample'
 import { createMathRenderer, documentFormulas, mathReadiness, type MathSnapshot } from '@/lib/math'
 import { loadDiagramCache, type DiagramCache } from '@/lib/diagram'
@@ -410,7 +411,19 @@ export default function Themes() {
   const navigate = useNavigate()
   const initialUi = useMemo(() => loadThemeLibraryState(), [])
   const [themeId, setThemeId] = useState(() => loadSettings().themeId)
-  const sig = useMemo(() => loadSettings().sig, [])
+  const [sig, setSig] = useState(() => loadSettings().sig)
+  const [targetId] = useState(loadActiveId)
+  useEffect(() => {
+    let live = true
+    if (targetId) void loadDocs({ trackBase: false }).then(result => {
+      const target = result.docs.find(doc => doc.id === targetId)
+      if (!live || !target) return
+      const layout = target.layout ?? previousLayout(loadSettings())
+      setThemeId(layout.themeId)
+      setSig(layout.sig)
+    })
+    return () => { live = false }
+  }, [targetId])
   const doc = useMemo(() => parseMarkdown(THEME_PREVIEW_DOC), [])
   const { favorites, count: favCount, toggle: toggleFavorite } = useThemeFavorites()
 
@@ -600,8 +613,6 @@ export default function Themes() {
   }
 
   const applyTheme = (theme: ThemeCatalogEntry) => {
-    const s = loadSettings()
-    saveSettings({ ...s, themeId: theme.id })
     setThemeId(theme.id)
     // Save before navigating: applied themes must return to the same filtered,
     // scrolled library, not a fresh one. The last real scroll position survives
@@ -611,7 +622,7 @@ export default function Themes() {
       scrollY: Math.max(0, Math.round(lastScrollRef.current)),
     })
     toast.success(t('themes.applied', { name: theme.name }), { description: t('themes.appliedDesc') })
-    setTimeout(() => navigate('/'), 450)
+    navigate('/', { state: { articleTheme: { id: targetId, themeId: theme.id } } })
   }
 
   return (

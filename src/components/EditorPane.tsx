@@ -1,5 +1,5 @@
 import { useEffect, useImperativeHandle, useRef, forwardRef } from 'react'
-import { EditorState } from '@codemirror/state'
+import { EditorState, Transaction } from '@codemirror/state'
 import {
   EditorView,
   keymap,
@@ -513,7 +513,7 @@ const EditorPane = forwardRef<EditorHandle, Props>(function EditorPane(
               return true
             }
             const html = dt.getData('text/html')
-            if (html && onHtmlRef.current?.(html, dt.getData('text/plain'))) return true
+            if (onHtmlRef.current?.(html, dt.getData('text/plain'))) return true
             // Plain text, or HTML nobody wanted: let CodeMirror insert it normally.
             return false
           },
@@ -542,7 +542,11 @@ const EditorPane = forwardRef<EditorHandle, Props>(function EditorPane(
           },
         }),
         EditorView.updateListener.of((u) => {
-          if (u.docChanged) onChangeRef.current(u.state.doc.toString())
+          // An incoming cloud or AI body is already in the parent. Echoing
+          // its normalized editor text would rename it and create a local edit.
+          if (u.transactions.some(tr => tr.docChanged && !tr.annotation(Transaction.remote))) {
+            onChangeRef.current(u.state.doc.toString())
+          }
           if (u.docChanged || u.selectionSet) {
             const sel = u.state.selection.main
             onViewStateRef.current?.({
@@ -604,7 +608,7 @@ const EditorPane = forwardRef<EditorHandle, Props>(function EditorPane(
     // with, which is what the Markdown export is defined to hand back.
     const sameText = cur === value || cur.replace(/\r\n?/g, '\n') === value.replace(/\r\n?/g, '\n')
     if (!sameText) {
-      view.dispatch({ changes: { from: 0, to: cur.length, insert: value } })
+      view.dispatch({ changes: { from: 0, to: cur.length, insert: value }, annotations: Transaction.remote.of(true) })
     }
   }, [value])
 

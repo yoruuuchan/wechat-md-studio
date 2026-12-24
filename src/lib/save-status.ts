@@ -1,6 +1,6 @@
 import type { DocRecord } from './store'
 
-export type SavedVersion = Pick<DocRecord, 'name' | 'content'>
+export type SavedVersion = Pick<DocRecord, 'name' | 'content' | 'layout'>
 export interface LocalSaveReceipt extends DocRecord {
   at: number | null
 }
@@ -14,7 +14,7 @@ export interface ArticleSaveStatus {
 }
 
 export function sameSavedVersion(a: SavedVersion | undefined, b: SavedVersion): boolean {
-  return a?.name === b.name && a.content === b.content
+  return a?.name === b.name && a.content === b.content && JSON.stringify(a.layout ?? null) === JSON.stringify(b.layout ?? null)
 }
 
 /**
@@ -30,7 +30,7 @@ export function unarchiveAfterMissing<T extends Pick<DocRecord, 'savedAt' | 'bas
 
 export function sameLocalReceipt(a: LocalSaveReceipt | undefined, b: DocRecord): boolean {
   return Boolean(a && a.id === b.id && sameSavedVersion(a, b) &&
-    a.updatedAt === b.updatedAt && a.localRevision === b.localRevision &&
+    a.autoName === b.autoName && a.updatedAt === b.updatedAt && a.localRevision === b.localRevision &&
     a.savedAt === b.savedAt && a.deletedAt === b.deletedAt &&
     (a.baseHash ?? null) === (b.baseHash ?? null) && (a.source ?? null) === (b.source ?? null) &&
     (a.contentLoaded !== false) === (b.contentLoaded !== false) && a.bodyState === b.bodyState &&

@@ -234,7 +234,7 @@ agentRouter.get("/docs/:id", requireAgent("read"), async (c) => {
     ...toSummary({ ...row, chars: row.content.length }),
     content: row.content,
     createdAt: row.createdAt.getTime(),
-    hash: row.hash ?? documentHash(row.name, row.content),
+    hash: row.hash ?? documentHash(row.name, row.content, row.layout),
   };
   return c.json(body);
 });
@@ -283,7 +283,7 @@ agentRouter.put("/docs/:id", requireAgent("write"), async (c) => {
   const row = await findLiveDoc(id);
   if (!row) return c.json({ error: "稿件不存在，或已在回收站里" }, 404);
 
-  const currentHash = row.hash ?? documentHash(row.name, row.content);
+  const currentHash = row.hash ?? documentHash(row.name, row.content, row.layout);
   if (!force && baseHash !== currentHash) {
     // Someone (usually the owner, in the browser) changed it since the agent
     // read it. Handing back the current text and its hash is what makes this
@@ -304,13 +304,10 @@ agentRouter.put("/docs/:id", requireAgent("write"), async (c) => {
 
   const now = new Date();
   const name = parsed.data.name?.trim() || row.name;
-  const nextHash = documentHash(name, content);
-  // Compare-and-swap even for `force`: an unconditional write still names the
-  // hash it produced, so the browser door's next save (which carries the
-  // pre-force hash) comes back as a conflict instead of clobbering this text.
-  const guard = force
-    ? and(eq(docs.id, id), eq(docs.ownerId, OWNER_ID))
-    : and(eq(docs.id, id), eq(docs.ownerId, OWNER_ID), eq(docs.hash, currentHash));
+  const nextHash = documentHash(name, content, row.layout);
+  // Force can skip the caller's stale base, but the layout we just read
+  // must still match the row whose version we are about to write.
+  const guard = and(eq(docs.id, id), eq(docs.ownerId, OWNER_ID), eq(docs.hash, currentHash), isNull(docs.deletedAt));
   const res = (await getDb()
     .update(docs)
     .set({ name, content, updatedAt: now, hash: nextHash })
@@ -319,7 +316,7 @@ agentRouter.put("/docs/:id", requireAgent("write"), async (c) => {
     // Lost the race between the read and the write (or the row vanished).
     const fresh = await findLiveDoc(id);
     if (!fresh) return c.json({ error: "稿件不存在，或已在回收站里" }, 404);
-    const freshHash = fresh.hash ?? documentHash(fresh.name, fresh.content);
+    const freshHash = fresh.hash ?? documentHash(fresh.name, fresh.content, fresh.layout);
     const body: AgentUpdateDocResult = {
       ok: false,
       error: "conflict",

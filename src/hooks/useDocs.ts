@@ -17,7 +17,7 @@ import {
   type DocRecord,
   type PersistenceStatus,
 } from '@/lib/store'
-import { conflictCopyName, planMerge, type RemoteDocMeta } from '@/lib/docs-merge'
+import { conflictCopyName, latestConflictCopy, planMerge, type RemoteDocMeta } from '@/lib/docs-merge'
 import {
   BUNDLE_IMPORT_BATCH_SIZE,
   bundleImportBatches,
@@ -43,16 +43,17 @@ export const UNDO_DELETE_MS = 10_000
  */
 const PAGE_SIZE = 200
 
-type SyncedDocument = Pick<DocRecord, 'name' | 'content'>
+type SyncedDocument = Pick<DocRecord, 'name' | 'content' | 'layout'>
 const sameSyncedDocument = (saved: SyncedDocument | undefined, doc: SyncedDocument): boolean =>
-  saved?.name === doc.name && saved.content === doc.content
-const syncedSnapshot = (doc: SyncedDocument): SyncedDocument => ({ name: doc.name, content: doc.content })
+  saved?.name === doc.name && saved.content === doc.content && JSON.stringify(saved.layout ?? null) === JSON.stringify(doc.layout ?? null)
+const syncedSnapshot = (doc: Omit<SyncedDocument, 'layout'> & { layout?: DocRecord['layout'] | null }) => ({ name: doc.name, content: doc.content, layout: doc.layout ?? undefined })
 
 /** The cloud's copy of an article this browser disagreed with. */
 export interface ConflictCurrent {
   id: string
   name: string
   content: string
+  layout?: DocRecord['layout']
   updatedAt: number
   savedAt: number | null
   deletedAt: number | null
@@ -335,7 +336,7 @@ export function useDocs({ enabled, deepLinkId, onDeepLinkSettled, authPending = 
           const fresh = byId.get(d.id)
           if (!fresh) return d
           if (fresh.contentLoaded === false) return { ...d, bodyState: fresh.bodyState }
-          return { ...d, content: fresh.content, contentLoaded: true, bodyState: undefined }
+          return { ...d, content: fresh.content, layout: fresh.layout, contentLoaded: true, bodyState: undefined }
         })
         // A body whose index entry is gone is recovered the same way the next
         // page load would show it.
@@ -501,6 +502,8 @@ export function useDocs({ enabled, deepLinkId, onDeepLinkSettled, authPending = 
           return {
             ...p,
             content: c.content,
+            layout: c.layout,
+            autoName: c.autoName,
             name: c.name,
             updatedAt: Math.max(p.updatedAt, c.updatedAt),
             baseHash: c.baseHash ?? p.baseHash,
@@ -556,6 +559,7 @@ export function useDocs({ enabled, deepLinkId, onDeepLinkSettled, authPending = 
                 id: d.id,
                 name: d.name,
                 content: d.content,
+                layout: d.layout ?? undefined,
                 updatedAt: d.updatedAt,
                 baseHash: null,
               })),
@@ -578,6 +582,7 @@ export function useDocs({ enabled, deepLinkId, onDeepLinkSettled, authPending = 
             id: copy.id,
             name: copy.name,
             content: copy.content,
+            layout: copy.layout ?? undefined,
             updatedAt: copy.updatedAt,
             baseHash: null,
           })
@@ -680,6 +685,7 @@ export function useDocs({ enabled, deepLinkId, onDeepLinkSettled, authPending = 
               id: d.id,
               name: d.name,
               content: d.content,
+              layout: d.layout ?? undefined,
               updatedAt: d.updatedAt,
               baseHash: null,
             })),
@@ -756,6 +762,7 @@ export function useDocs({ enabled, deepLinkId, onDeepLinkSettled, authPending = 
                 id: row.id,
                 name: row.name,
                 content: row.content,
+                layout: row.layout ?? undefined,
                 updatedAt: row.updatedAt,
                 savedAt: row.savedAt,
                 deletedAt: null,
@@ -902,6 +909,7 @@ export function useDocs({ enabled, deepLinkId, onDeepLinkSettled, authPending = 
                   ...d,
                   name: row.name,
                   content: row.content,
+                  layout: row.layout ?? undefined,
                   updatedAt: row.updatedAt,
                   savedAt: row.savedAt,
                   source: row.source ?? null,
@@ -962,6 +970,7 @@ export function useDocs({ enabled, deepLinkId, onDeepLinkSettled, authPending = 
             id: row.id,
             name: row.name,
             content: row.content,
+            layout: row.layout ?? undefined,
             updatedAt: row.updatedAt,
             savedAt: row.savedAt,
             deletedAt: null,
@@ -1012,6 +1021,7 @@ export function useDocs({ enabled, deepLinkId, onDeepLinkSettled, authPending = 
             id: d.id,
             name: d.name,
             content: d.content,
+            layout: d.layout ?? undefined,
             updatedAt: d.updatedAt,
             baseHash: d.baseHash ?? null,
           })
@@ -1135,6 +1145,7 @@ export function useDocs({ enabled, deepLinkId, onDeepLinkSettled, authPending = 
         id: doc.id,
         name: doc.name,
         content: doc.content,
+        layout: doc.layout ?? undefined,
         updatedAt: doc.updatedAt,
         baseHash: doc.baseHash ?? null,
       })
@@ -1295,7 +1306,7 @@ export function useDocs({ enabled, deepLinkId, onDeepLinkSettled, authPending = 
           // of a silent overwrite.
           const content = local?.content ?? row.content
           const name = local?.name ?? row.name
-          const sameDocument = content === row.content && name === row.name
+          const sameDocument = !local || sameSyncedDocument(local, syncedSnapshot(row))
           const baseHash = sameDocument
             ? row.hash ?? local?.baseHash ?? null
             : local?.baseHash && local.baseHash === row.hash
@@ -1308,6 +1319,8 @@ export function useDocs({ enabled, deepLinkId, onDeepLinkSettled, authPending = 
               id: row.id,
               name,
               content,
+              layout: (local ? local.layout : row.layout) ?? undefined,
+              autoName: local?.autoName,
               updatedAt: Math.max(row.updatedAt.getTime(), local?.updatedAt ?? 0),
               savedAt: row.savedAt ? row.savedAt.getTime() : null,
               deletedAt: null,
@@ -1393,6 +1406,7 @@ export function useDocs({ enabled, deepLinkId, onDeepLinkSettled, authPending = 
           id,
           name: doc.name,
           content: doc.content,
+          layout: doc.layout ?? undefined,
           updatedAt: Date.now(),
           baseHash: current.hash,
         })
@@ -1400,6 +1414,15 @@ export function useDocs({ enabled, deepLinkId, onDeepLinkSettled, authPending = 
           // Somebody wrote again in the meantime; show the newest state.
           setConflicts((prev) => new Map(prev).set(id, { ...res.current }))
           setSyncState('error')
+          return
+        }
+        if (res.missing) {
+          lastSavedRef.current.delete(id)
+          markCloudResult([id], false)
+          setDocs(ds => ds.map(d => d.id === id ? unarchiveAfterMissing(d) : d))
+          clearConflict(id)
+          setSyncState('local')
+          setNotice(t('docs.saveMissing', { name: doc.name || t('common.unnamedDoc') }))
           return
         }
         lastSavedRef.current.set(id, syncedSnapshot(doc))
@@ -1433,7 +1456,9 @@ export function useDocs({ enabled, deepLinkId, onDeepLinkSettled, authPending = 
             ? {
                 ...x,
                 name: current.name,
+                autoName: false,
                 content: current.content,
+                layout: current.layout ?? undefined,
                 updatedAt: current.updatedAt,
                 savedAt: current.savedAt,
                 source: current.source,
@@ -1463,6 +1488,7 @@ export function useDocs({ enabled, deepLinkId, onDeepLinkSettled, authPending = 
         id: copyId,
         name: conflictCopyName(doc.name),
         content: doc.content,
+        layout: doc.layout ?? undefined,
         updatedAt: Date.now(),
         savedAt: null,
         deletedAt: null,
@@ -1476,6 +1502,7 @@ export function useDocs({ enabled, deepLinkId, onDeepLinkSettled, authPending = 
           id: copyId,
           name: copy.name,
           content: copy.content,
+          layout: copy.layout ?? undefined,
           updatedAt: copy.updatedAt,
           baseHash: null,
         })
@@ -1494,7 +1521,9 @@ export function useDocs({ enabled, deepLinkId, onDeepLinkSettled, authPending = 
               ? {
                   ...x,
                   name: current.name,
+                  autoName: false,
                   content: current.content,
+                  layout: current.layout ?? undefined,
                   updatedAt: current.updatedAt,
                   savedAt: current.savedAt,
                   source: current.source,
@@ -1505,7 +1534,7 @@ export function useDocs({ enabled, deepLinkId, onDeepLinkSettled, authPending = 
               : x,
           )
           const at = next.findIndex((x) => x.id === id)
-          next.splice(at < 0 ? 0 : at + 1, 0, saved)
+          next.splice(at < 0 ? 0 : at + 1, 0, latestConflictCopy(saved, ds[at]))
           return next
         })
         clearConflict(id)
@@ -1545,7 +1574,7 @@ export function useDocs({ enabled, deepLinkId, onDeepLinkSettled, authPending = 
 
     const fetched = new Map<
       string,
-      { name: string; content: string; updatedAt: Date; savedAt: Date | null; source: string | null; hash: string | null }
+      { name: string; content: string; layout?: DocRecord['layout'] | null; updatedAt: Date; savedAt: Date | null; source: string | null; hash: string | null }
     >()
     const restoreBases = new Map<string, LocalRestoreBase | undefined>()
     try {
@@ -1569,6 +1598,7 @@ export function useDocs({ enabled, deepLinkId, onDeepLinkSettled, authPending = 
         ...d,
         name: row.name,
         content: row.content,
+        layout: row.layout ?? undefined,
         updatedAt: row.updatedAt.getTime(),
         savedAt: row.savedAt ? row.savedAt.getTime() : null,
         source: row.source ?? null,
@@ -1587,6 +1617,7 @@ export function useDocs({ enabled, deepLinkId, onDeepLinkSettled, authPending = 
           ...d,
           name: row.name,
           content: row.content,
+          layout: row.layout ?? undefined,
           updatedAt: row.updatedAt.getTime(),
           savedAt: row.savedAt ? row.savedAt.getTime() : null,
           source: row.source ?? null,
@@ -1648,7 +1679,7 @@ export function useDocs({ enabled, deepLinkId, onDeepLinkSettled, authPending = 
     const inCloud = new Set(cloud.map((d) => d.id))
     // Local-only deletions live here even with a session: the account's bin
     // cannot know about an article that was never pushed.
-    return [...cloud, ...localTrash.filter((d) => !inCloud.has(d.id))]
+    return [...cloud.map(row => localTrash.find(local => local.id === row.id) ?? row), ...localTrash.filter((d) => !inCloud.has(d.id))]
   }, [enabled, trashQuery.data, localTrash])
 
   const refresh = useCallback(() => {
@@ -1714,6 +1745,7 @@ export function useDocs({ enabled, deepLinkId, onDeepLinkSettled, authPending = 
     resolveConflictKeepBoth,
     hydrateAllForExport,
     trashDocs,
+    trashError: enabled && trashQuery.isError,
     // A failed local write is the one state the author must not have to guess
     // about, so it replaces whatever the cloud is doing.
     syncState: localFault.healthy ? syncState : ('local-error' as const),

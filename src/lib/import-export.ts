@@ -1,3 +1,4 @@
+import { readLayout } from './article-layout'
 /* eslint-disable no-control-regex -- stripping C0 control characters out of filenames and article names is the entire purpose of these two patterns. */
 // Import / export for the article library: Markdown files, whole-library
 // backups, and DOCX import.
@@ -190,7 +191,8 @@ export function toBundle(docs: DocRecord[], settings?: AppSettings): string {
   const bundle: DocBundle = {
     version: BUNDLE_VERSION,
     exportedAt: new Date().toISOString(),
-    docs,
+    docs: docs.map(({ id, name, content, updatedAt, savedAt, layout, autoName }) =>
+      ({ id, name, content, updatedAt, savedAt, deletedAt: null, layout, autoName })),
   }
   if (settings) bundle.settings = settings
   return JSON.stringify(bundle)
@@ -330,7 +332,9 @@ export function parseBundle(text: string): BundleParseResult {
     // reference, the server's `importLocal` route resolves collisions by
     // skipping the incoming doc and keeping what is already stored.
     // A backup restores articles live: the bundle format carries no bin state.
-    out.push({ id, name, content, updatedAt, savedAt, deletedAt: null })
+    const layout = readLayout(entry.layout)
+    out.push({ id, name, content, updatedAt, savedAt, deletedAt: null,
+      ...(layout && { layout }), ...(entry.autoName === true && { autoName: true }) })
   }
 
   return { ok: true, docs: out, version, settings: readSettings(raw.settings) }
@@ -408,7 +412,7 @@ export interface BundleCloudHashCheck {
  * the other version without anyone choosing to.
  */
 export async function classifyBundleImportHashes(
-  docs: readonly Pick<DocRecord, 'id' | 'name' | 'content'>[],
+  docs: readonly Pick<DocRecord, 'id' | 'name' | 'content' | 'layout'>[],
   hashes: Readonly<Record<string, string>>,
 ): Promise<Map<string, BundleCloudHashCheck>> {
   const out = new Map<string, BundleCloudHashCheck>()
@@ -418,7 +422,7 @@ export async function classifyBundleImportHashes(
       out.set(doc.id, { status: 'unknown', hash: null })
       continue
     }
-    const expected = await documentHash(doc.name, doc.content)
+    const expected = await documentHash(doc.name, doc.content, doc.layout)
     out.set(doc.id, { status: stored === expected ? 'stored' : 'conflict', hash: stored })
   }
   return out

@@ -2,13 +2,14 @@ import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from
 import { RotateCcw, X } from 'lucide-react'
 import { toast } from 'sonner'
 import { useI18n } from '@/hooks/useI18n'
-import { useTemplateCustomStore, useUserFonts } from '@/hooks/useTemplateCustom'
+import { useContext } from 'react'
+import { ArticlePicks, useTemplateCustomStore, useUserFonts } from '@/hooks/useTemplateCustom'
 import type { TemplateCustomizeRuntime } from '@/lib/cards'
 import type { MsgKey } from '@/lib/i18n'
 import { CHOOSABLE_FONTS, ensureFontSheets, type CatalogFont } from '@/lib/font-catalog'
 import {
   dropUserFontPicks, resetTemplateCustom, setCustomColor, setCustomFont, templateCustom,
-  updateTemplateCustomStore, type FontPick,
+  updateTemplateCustomStore as updateDefaults, type FontPick,
 } from '@/lib/template-custom'
 import {
   addUserFont, deleteUserFont, USER_FONT_EXTENSIONS, UserFontError, type UserFont,
@@ -98,6 +99,7 @@ export default function TemplateCustomizer(props: Props) {
   const { kind, template, variant, slots, translateNames, busy } = props
   const { t, lang } = useI18n()
   const store = useTemplateCustomStore()
+  const updateTemplateCustomStore = useContext(ArticlePicks)?.update ?? updateDefaults
   const userFonts = useUserFonts()
   const custom = templateCustom(store, template)
   const picked = custom.colors[variant] ?? {}

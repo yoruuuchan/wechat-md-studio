@@ -1,5 +1,8 @@
+import { ReedError, isReedImageUnavailable, readReedImage, saveReedImage, isReedLocal } from '@/lib/reed-assets'
+import { showPackageReceipt } from '@/lib/reed-receipt'
+import { keepParagraphs } from '@/lib/plain-paste'
 import { lazy, Suspense, useCallback, useEffect, useDeferredValue, useMemo, useRef, useState } from 'react'
-import { useNavigate, useSearchParams } from 'react-router'
+import { useLocation, useNavigate, useSearchParams } from 'react-router'
 import { Toaster, toast } from 'sonner'
 import {
   Dialog,
@@ -63,7 +66,7 @@ import {
 import { useActiveTheme } from '@/hooks/useActiveTheme'
 import type { Theme } from '@/lib/theme-kit'
 import { cleanHtml, copyPlain, copyRichText, downloadFile, previewPage } from '@/lib/clipboard'
-import { applyZoom, createDoc, loadSettings, saveSettings, type DocRecord } from '@/lib/store'
+import { applyZoom, createDoc, uid, loadSettings, saveSettings, type DocRecord } from '@/lib/store'
 import { ResizablePanelGroup, ResizablePanel, ResizableHandle } from '@/components/ui/resizable'
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from '@/components/ui/sheet'
 import PaneSwitcher, { type EditorPaneId } from '@/components/PaneSwitcher'
@@ -83,7 +86,8 @@ import {
 } from '@/lib/image'
 import type { UploadSizeChoice } from '@/lib/image-compress'
 import { DEFAULT_CAROUSEL_RATIO, type Block, type CarouselRatio, type Doc } from '@/lib/types'
-import { hasSeenOnboarding } from '@/lib/onboarding'
+import { ArticlePicks } from '@/hooks/useTemplateCustom'
+import { newLayout, readLayout, previousLayout, saveLayoutDefault, updateArticle, type ArticleLayout } from '@/lib/article-layout'
 import {
   applyImageWriteTarget,
   applyInsertWriteTarget,
@@ -99,12 +103,12 @@ import { withTemplate, type CardOptions } from '@/lib/cards'
 import { isPublicCardTemplateId } from '@/lib/public-card-templates'
 import { MOTION_EMBED_URL } from '@/lib/motion'
 import {
-  DEFAULT_CARD_OPTIONS, loadCardOptions, reconcileCardOptions, saveCardOptions,
+  reconcileCardOptions,
 } from '@/lib/card-options'
 import type { CardsStatus, CardsViewHandle } from '@/components/CardsView'
 import type { LongStatus, LongImageViewHandle } from '@/components/LongImageView'
 import {
-  DEFAULT_LONG_OPTIONS, loadLongOptions, reconcileLongOptions, saveLongOptions, type LongOptions,
+  DEFAULT_LONG_OPTIONS, reconcileLongOptions, type LongOptions,
 } from '@/lib/long-options'
 import { getLoadedLongTemplate } from '@/lib/card-template'
 
@@ -113,6 +117,7 @@ const LongImageView = lazy(() => import('@/components/LongImageView'))
 const RatioPicker = lazy(() => import('@/components/RatioPicker'))
 const ManualCropper = lazy(() => import('@/components/ManualCropper'))
 const PublishPreflight = lazy(() => import('@/components/PublishPreflight'))
+const ReedExport = lazy(() => import('@/components/ReedExport'))
 const AiWritingDialog = lazy(() => import('@/components/AiWritingDialog'))
 const AiDiagramDialog = lazy(() => import('@/components/AiDiagramDialog'))
 const RemoteMcpDialog = lazy(() => import('@/components/RemoteMcpDialog'))
@@ -127,11 +132,12 @@ function plainTextOf(html: string): string {
 // 三栏各自的拖拽宽度，跨刷新记住。布局以 panel id 为键；侧栏折叠时它的记录
 // 留着，下次打开先按 defaultSize 恢复。
 const LAYOUT_KEY = 'mopai.layout.v1'
-type ImportKind = 'markdown' | 'docx' | 'bundle'
+type ImportKind = 'markdown' | 'docx' | 'bundle' | 'reed'
 const IMPORT_ACCEPT: Record<ImportKind, string> = {
   markdown: '.md,.markdown,.txt',
   docx: '.docx',
   bundle: '.json',
+  reed: '.reed',
 }
 
 function loadLayout(): Record<string, number> | undefined {
@@ -205,11 +211,7 @@ export default function EditorPage() {
   const [sideTab, setSideTab] = useState<SidePanelTab>('theme')
   const [settings, setSettings] = useState(loadSettings)
   const [panelOpen, setPanelOpen] = useState(true)
-  /**
-   * First-run tour: 0 = not running, a bump starts it. Auto-starts once per
-   * browser (localStorage flag, skipped on narrow screens); the settings tab
-   * can start it again at any time.
-   */
+  // The tour is now opt-in.
   const [tourRun, setTourRun] = useState(0)
   const startTour = useCallback(() => setTourRun((n) => n + 1), [])
   const endTour = useCallback(() => setTourRun(0), [])
@@ -224,12 +226,10 @@ export default function EditorPage() {
   /** Created on first use and kept mounted, so the composer keeps its work. */
   const [motionMounted, setMotionMounted] = useState(false)
   const [motionReady, setMotionReady] = useState(false)
-  const [cardOptions, setCardOptions] = useState<CardOptions>(() => loadCardOptions() ?? DEFAULT_CARD_OPTIONS)
   const cardTemplates = useCardTemplates({
     loadPublic: previewMode === 'cards' || previewMode === 'long',
     kind: previewMode === 'long' ? 'long' : 'card',
   })
-  const [longOptions, setLongOptions] = useState<LongOptions>(() => loadLongOptions() ?? DEFAULT_LONG_OPTIONS)
   const [longStatus, setLongStatus] = useState<LongStatus>({
     ready: false, layoutReady: false, busy: false, pending: true, failed: false, error: false,
     height: 0, sections: 0, split: 0, progress: { phase: 'measure', done: 0, total: 0 },
@@ -249,6 +249,7 @@ export default function EditorPage() {
   const [aiWritingOpen, setAiWritingOpen] = useState(false)
   const [aiDiagramOpen, setAiDiagramOpen] = useState(false)
   const [remoteMcpOpen, setRemoteMcpOpen] = useState(false)
+  const [packDocs, setPackDocs] = useState<DocRecord[] | null>(null)
   const [importKind, setImportKind] = useState<ImportKind>('markdown')
   const importKindRef = useRef<ImportKind>('markdown')
   const importRef = useRef<HTMLInputElement>(null)
@@ -343,57 +344,51 @@ export default function EditorPage() {
 
   useEffect(() => saveSettings(settings), [settings])
   useEffect(() => applyZoom(settings.zoom), [settings.zoom])
-  useEffect(() => saveCardOptions(cardOptions), [cardOptions])
-  useEffect(() => saveLongOptions(longOptions), [longOptions])
-  // Wait until uploaded templates are registered before deciding whether the
-  // remembered id still exists; a package that is gone (deleted here or not yet
-  // synced) returns the selection to Reed.
-  //
-  // A remembered public template is loaded lazily with card mode. In the WeChat
-  // mode its id is still valid, so leave the preference alone rather than
-  // treating "not fetched yet" as "removed".
+  // Deferred handlers capture the id of the document that opened their control.
+  const [legacyLayout] = useState(() => previousLayout(settings))
+  const layout = activeDoc?.layout ?? legacyLayout
+  const changeLayout = useCallback((fn: (old: ArticleLayout) => ArticleLayout) => {
+    if (!activeId || !contentReadable) return
+    setDocs(ds => ds.map(doc => {
+      if (doc.id !== activeId || doc.contentLoaded === false) return doc
+      const old = doc.layout ?? legacyLayout
+      const next = fn(old)
+      return JSON.stringify(old) === JSON.stringify(next) ? doc : updateArticle(doc, { layout: next })
+    }))
+  }, [activeId, contentReadable, legacyLayout, setDocs])
+  const articlePicks = useMemo(() => ({
+    store: layout.picks,
+    update: (change: (picks: ArticleLayout['picks']) => ArticleLayout['picks']) =>
+      changeLayout(old => ({ ...old, picks: change(old.picks) })),
+  }), [layout.picks, changeLayout])
+  const setCardOptions = (value: CardOptions | ((old: CardOptions) => CardOptions)) =>
+    changeLayout(old => ({ ...old, card: typeof value === 'function' ? value(old.card) : value }))
+  const setLongOptions = (value: LongOptions | ((old: LongOptions) => LongOptions)) =>
+    changeLayout(old => ({ ...old, long: typeof value === 'function' ? value(old.long) : value }))
+  // A missing local package must not overwrite a choice that works on another device.
+  const availableTemplates = useMemo(() => new Set([
+    ...cardTemplates.templates.map(item => item.template),
+    ...cardTemplates.publicTemplates.map(item => item.template),
+  ]), [cardTemplates.templates, cardTemplates.publicTemplates])
+  const publicPending = cardTemplates.publicLoading ||
+    (!cardTemplates.publicError && !cardTemplates.publicTemplates.length)
+  const cardOptions = useMemo(() => cardTemplates.kind !== 'card' || cardTemplates.loading ||
+    (isPublicCardTemplateId(layout.card.template) && publicPending) ? layout.card
+    : reconcileCardOptions(layout.card, availableTemplates),
+  [layout.card, availableTemplates, cardTemplates.kind, cardTemplates.loading, publicPending])
+  const longOptions = useMemo(() => cardTemplates.kind !== 'long' || cardTemplates.loading || publicPending
+    ? layout.long : reconcileLongOptions(layout.long, availableTemplates),
+  [layout.long, availableTemplates, cardTemplates.kind, cardTemplates.loading, publicPending])
+  const location = useLocation()
   useEffect(() => {
-    if (cardTemplates.kind !== 'card') return
-    if (cardTemplates.loading) return
-    if (isPublicCardTemplateId(cardOptions.template) &&
-      (cardTemplates.publicLoading ||
-        (!cardTemplates.publicError && cardTemplates.publicTemplates.length === 0))) return
-    const available = new Set([
-      ...cardTemplates.templates.map((item) => item.template),
-      ...cardTemplates.publicTemplates.map((item) => item.template),
-    ])
-    setCardOptions((current) => reconcileCardOptions(current, available))
-  }, [
-    cardTemplates.loading, cardTemplates.templates, cardTemplates.publicLoading,
-    cardTemplates.publicTemplates, cardTemplates.publicError, cardOptions.template,
-  ])
-
-  // Long-image selections follow the same rule: a package that is gone falls
-  // back to the public blue template, which is also the default.
-  useEffect(() => {
-    if (cardTemplates.kind !== 'long') return
-    if (cardTemplates.loading) return
-    if (cardTemplates.publicLoading ||
-      (!cardTemplates.publicError && cardTemplates.publicTemplates.length === 0)) return
-    const available = new Set([
-      ...cardTemplates.templates.map((item) => item.template),
-      ...cardTemplates.publicTemplates.map((item) => item.template),
-    ])
-    setLongOptions((current) => reconcileLongOptions(current, available))
-  }, [
-    cardTemplates.kind, cardTemplates.loading, cardTemplates.templates, cardTemplates.publicLoading,
-    cardTemplates.publicTemplates, cardTemplates.publicError, longOptions.template,
-  ])
-
-  // First visit only: let the panes settle, then auto-start the tour. The tour
-  // points at the three-column furniture, so it only auto-starts on the wide
-  // layout; the medium drawer and the phone switcher can still open it from
-  // the settings entry by hand.
-  useEffect(() => {
-    if (!wide || hasSeenOnboarding()) return
-    const timer = window.setTimeout(() => setTourRun((n) => (n === 0 ? 1 : n)), 700)
-    return () => window.clearTimeout(timer)
-  }, [wide])
+    const choice = location.state?.articleTheme as { id: string; themeId: string } | undefined
+    if (!choice || !contentReadable || !activeId) return
+    if (choice.id && choice.id !== activeId) {
+      if (docs.some(doc => doc.id === choice.id)) { setActiveId(choice.id); return }
+      toast.error(t('layout.notFound'))
+    } else changeLayout(old => ({ ...old, themeId: choice.themeId }))
+    navigate('/', { replace: true, state: null })
+  }, [activeId, changeLayout, contentReadable, docs, location.state, navigate, setActiveId, t])
 
   // The article behind an agent's link only exists on the server, so it needs a
   // session. Hand the id to the login page in the URL and let it come back.
@@ -422,7 +417,7 @@ export default function EditorPage() {
 
   // 主题实现按需加载：自研/手写主题同步可用，导入主题只拉取它所属的 pack。
   // pack 未到时先用 golden 兜底，正文、保存与复制都不等主题。
-  const { theme, error: themeError, retry: retryTheme } = useActiveTheme(settings.themeId)
+  const { theme, error: themeError, retry: retryTheme } = useActiveTheme(layout.themeId)
 
   useEffect(() => {
     if (!themeError) {
@@ -441,7 +436,8 @@ export default function EditorPage() {
   // on every keystroke. Deferring the content keeps the keystroke itself on the
   // urgent path; the preview simply catches up a frame later. Reads that write
   // back into the source deliberately use activeDoc.content, never this.
-  const deferredContent = useDeferredValue(activeDoc?.content || '')
+  const deferredDoc = useDeferredValue(activeDoc)
+  const deferredContent = (deferredDoc?.id === activeDoc?.id ? deferredDoc : activeDoc)?.content ?? ''
   const parsed = useMemo(() => parseMarkdown(deferredContent), [deferredContent])
 
   // MathJax is tens of megabytes of dependencies, so it loads on the first
@@ -495,9 +491,11 @@ export default function EditorPage() {
   /** The article that check belongs to; a switch makes the findings stale. */
   const pendingPublishDoc = useRef<string | null>(null)
 
+  const showSample = contentReadable && !activeDoc?.content && !deferredContent
+  const sample = useMemo(() => showSample ? parseMarkdown(t('start.example')) : null, [showSample, t])
   const renderThemePreview = useCallback(
-    (previewTheme: Theme) => renderDoc(parsed, previewTheme, settings.sig, resolveImgSrc).html,
-    [parsed, settings.sig],
+    (previewTheme: Theme) => renderDoc(sample ?? parsed, previewTheme, layout.sig, resolveImgSrc).html,
+    [sample, parsed, layout.sig],
   )
 
   const rendered = useMemo(
@@ -505,13 +503,23 @@ export default function EditorPage() {
       renderDoc(
         parsed,
         theme,
-        settings.sig,
+        layout.sig,
         resolveImgSrc,
         (tex, display) => mathSvgs.get(tex, display),
         resolveDiagram,
       ),
-    [parsed, theme, settings.sig, mathSvgs, resolveDiagram],
+    [parsed, theme, layout.sig, mathSvgs, resolveDiagram],
   )
+  const sampleHtml = useMemo(() => sample ? renderDoc(sample, theme, layout.sig, resolveImgSrc).html : null,
+    [sample, theme, layout.sig])
+  const chooseImport = (kind: ImportKind) => {
+    const input = importRef.current
+    if (!input) return
+    importKindRef.current = kind
+    setImportKind(kind)
+    input.accept = IMPORT_ACCEPT[kind]
+    input.click()
+  }
   const materials = useMemo(() => collectMaterials(parsed, resolveDiagram), [parsed, resolveDiagram])
 
   // The toolbar reads block semantics off the parser's own blocks — the same
@@ -563,7 +571,7 @@ export default function EditorPage() {
   const onPreviewLayout = useCallback(() => onLayoutChange('editor'), [onLayoutChange])
 
   const updateActive = (patch: Partial<DocRecord>) => {
-    setDocs((ds) => ds.map((d) => (d.id === activeId ? { ...d, ...patch, updatedAt: Date.now() } : d)))
+    setDocs((ds) => ds.map((d) => (d.id === activeId ? updateArticle(d, { layout: d.layout ?? legacyLayout, ...patch }) : d)))
   }
 
   /**
@@ -686,11 +694,11 @@ export default function EditorPage() {
     const accepted = (d: DocRecord) =>
       d.content === stateBase || d.content === base || d.content === next
     docsRef.current = docsRef.current.map((d) =>
-      d.id === docId && accepted(d) ? { ...d, content: next, updatedAt: Date.now() } : d,
+      d.id === docId && accepted(d) ? updateArticle(d, { content: next }) : d,
     )
     setDocs((ds) =>
       ds.map((d) =>
-        d.id === docId && accepted(d) ? { ...d, content: next, updatedAt: Date.now() } : d,
+        d.id === docId && accepted(d) ? updateArticle(d, { content: next }) : d,
       ),
     )
     syncPendingWrites(docId, next)
@@ -836,7 +844,7 @@ export default function EditorPage() {
 
   /** The article's publish state right now, from the source on screen. */
   const buildPreflightReport = (article: Doc, snapshot: MathSnapshot): PreflightReport => {
-    const { stats } = renderDoc(article, theme, settings.sig, resolveImgSrc, (tex, display) =>
+    const { stats } = renderDoc(article, theme, layout.sig, resolveImgSrc, (tex, display) =>
       snapshot.get(tex, display), resolveDiagram)
     return buildPreflight({
       blocks: article.blocks,
@@ -860,7 +868,7 @@ export default function EditorPage() {
       return
     }
     const { article, snapshot } = currentArticle()
-    const { html } = renderDoc(article, theme, settings.sig, resolveImgSrc, (tex, display) =>
+    const { html } = renderDoc(article, theme, layout.sig, resolveImgSrc, (tex, display) =>
       snapshot.get(tex, display), resolveDiagram)
     const ok = await copyRichText(cleanHtml(html), plainTextOf(html))
     // Switching articles while the clipboard write was in flight must not
@@ -889,7 +897,7 @@ export default function EditorPage() {
     const { safeFilename } = await import('@/lib/import-export')
     const { article, doc, snapshot } = currentArticle()
     const name = doc?.name || t('io.fallbackArticle')
-    const { html } = renderDoc(article, theme, settings.sig, resolveImgSrc, (tex, display) =>
+    const { html } = renderDoc(article, theme, layout.sig, resolveImgSrc, (tex, display) =>
       snapshot.get(tex, display), resolveDiagram)
     const safe = safeFilename(name, t('io.fallbackArticle'), 'html')
     if (kind === 'clean') downloadFile(safe.replace(/\.html$/, `_${t('io.suffixClean')}.html`), cleanHtml(html))
@@ -924,6 +932,10 @@ export default function EditorPage() {
    * away is how an unfinished formula used to reach the clipboard.
    */
   const startPublish = (kind: PublishAction) => {
+    if (contentReadable && !activeDoc?.content.trim()) {
+      toast.info(t('start.empty'))
+      return
+    }
     // Content, not just rendering: a body this browser does not hold must never
     // reach the clipboard or a file, whatever the menus say.
     const blocked = blockedBodyReason()
@@ -1012,7 +1024,14 @@ export default function EditorPage() {
     if (location.line !== undefined) jumpToEditorLine(location.line)
   }
 
-  const handleExport = (kind: 'clean' | 'page' | 'markdown' | 'bundle') => {
+  const handleExport = (kind: 'clean' | 'page' | 'markdown' | 'bundle' | 'reed' | 'reed-all') => {
+    if (kind === 'reed-all') {
+      void hydrateAllForExport().then(result => {
+        if (result.ok) setPackDocs(result.docs.map(doc => ({ ...doc, layout: doc.layout ?? legacyLayout })))
+        else toast.error(t('editor.toast.bundleFailed'), { description: result.message })
+      })
+      return
+    }
     // Copying or exporting the placeholder would hand the author an empty
     // article. The bundle path has its own check in hydrateAllForExport.
     if (kind !== 'bundle') {
@@ -1021,6 +1040,11 @@ export default function EditorPage() {
         toast.error(blocked)
         return
       }
+    }
+    if (kind === 'reed') {
+      const doc = docsRef.current.find(d => d.id === activeIdRef.current)
+      if (doc) setPackDocs([{ ...doc, layout: doc.layout ?? legacyLayout }])
+      return
     }
     if (kind === 'markdown') {
       const doc = docsRef.current.find((d) => d.id === activeIdRef.current)
@@ -1055,6 +1079,17 @@ export default function EditorPage() {
     startPublish(kind)
   }
 
+  // Low local storage must not turn a successful upload into a failure.
+  const rememberUpload = async (key: string, original: Blob, rendered: Blob) => {
+    const ref = 'img:' + key
+    try {
+      await saveReedImage(ref, original, rendered)
+    } catch {
+      toast.warning(t('reed.imageCache'))
+    }
+    return ref
+  }
+
   /** Upload the images a Word document carried and fill them back into the placeholders. */
   const importDocx = async (file: File) => {
     const [{ htmlToDialect }, { docxToDocxImport, safeFilename }] = await Promise.all([
@@ -1067,12 +1102,15 @@ export default function EditorPage() {
       const refs = await Promise.all(
         imported.images.map(async (img) => {
           try {
+            const encoded = img.dataUri.split(',')[1] || ''
+            const bytes = Uint8Array.from(atob(encoded), c => c.charCodeAt(0))
+            const blob = new Blob([bytes], { type: img.contentType })
             const res = await uploadMutation.mutateAsync({
               name: `docx-${Date.now()}.png`,
-              contentBase64: img.dataUri.split(',')[1] || '',
+              contentBase64: encoded,
               contentType: img.contentType,
             })
-            return `img:${res.key}`
+            return rememberUpload(res.key, blob, blob)
           } catch {
             return null
           }
@@ -1083,6 +1121,7 @@ export default function EditorPage() {
       if (failed) toast.warning(t('editor.toast.docxImagesFailed', { n: failed }))
     }
     const doc = createDoc()
+    doc.autoName = false
     doc.name = safeFilename(file.name.replace(/\.[^.]+$/, ''), t('io.importFallback'), '') || t('io.importFallback')
     doc.content = markdown
     setDocs((ds) => [doc, ...ds])
@@ -1147,9 +1186,25 @@ export default function EditorPage() {
     toast.success(t('editor.toast.bundleRetryDone', { n: cloud.imported + cloud.existing }))
   }
 
-  const handleImportFile = async (file: File, kind: 'markdown' | 'docx' | 'bundle') => {
+  const handleImportFile = async (file: File, kind: ImportKind) => {
     setImporting(true)
     try {
+      if (kind === 'reed') {
+        const { importReed } = await import('@/lib/reed-package')
+        const result = await importReed(file)
+        const copies = result.docs.map(source => {
+          const doc = createDoc()
+          const restored = readLayout(source.layout) ?? doc.layout!
+          // Imported diagrams are source text. Never rasterize and send them to
+          // the public image host just because an archive was opened or reloaded.
+          const layout = { ...restored, manualDiagrams: true }
+          return { ...doc, name: source.name, content: source.content, layout, autoName: false }
+        })
+        setDocs(current => [...copies, ...current])
+        setActiveId(copies[0].id)
+        showPackageReceipt('imported', copies.length, result)
+        return
+      }
       if (kind === 'docx') {
         await importDocx(file)
         return
@@ -1168,6 +1223,7 @@ export default function EditorPage() {
       if (kind === 'markdown') {
         const parsedFile = parseMarkdownFile(text, file.name)
         const doc = createDoc()
+        doc.autoName = false
         doc.name = parsedFile.name
         doc.content = parsedFile.content
         setDocs((ds) => [doc, ...ds])
@@ -1184,8 +1240,8 @@ export default function EditorPage() {
       // uploaded again. The truly new ids then go to the account through the
       // insert-only import batches once the login merge has completed; the local
       // result is toasted here and the cloud result separately below it.
-      const receipt = await importBundle(result.docs)
-      if (result.settings) setSettings((s) => ({ ...s, ...result.settings! }))
+      const importedLayout = result.settings ? previousLayout(result.settings) : newLayout(settings)
+      const receipt = await importBundle(result.docs.map(doc => ({ ...doc, layout: doc.layout ?? importedLayout })))
       toast.success(t('editor.toast.importedCount', { n: receipt.added }), {
         description: receipt.skipped
           ? t('editor.toast.importedSkipped', { n: receipt.skipped })
@@ -1193,7 +1249,9 @@ export default function EditorPage() {
       })
       reportBundleCloud(receipt.cloud)
     } catch (e) {
-      toast.error(t('editor.toast.importFailed'), { description: e instanceof Error ? e.message : t('editor.toast.importUnknown') })
+      toast.error(t('editor.toast.importFailed'), {
+        description: e instanceof ReedError ? t(`reed.${e.code}`) : e instanceof Error ? e.message : t('editor.toast.importUnknown'),
+      })
     } finally {
       setImporting(false)
     }
@@ -1220,18 +1278,18 @@ export default function EditorPage() {
       loose && !loose.untouched
         ? `${formatBytes(loose.sourceBytes)} → ${formatBytes(loose.bytes)}${loose.grew ? t('editor.compressedLarger') : ''}`
         : null
-    return { ref: `img:${res.key}`, saved }
+    return { ref: await rememberUpload(res.key, file, blob), saved }
   }
 
   /** Upload an already-cropped blob produced by the manual cropper. */
-  const uploadBlob = async (blob: Blob, mime: string, originalName: string) => {
+  const uploadBlob = async (blob: Blob, mime: string, originalName: string, original: Blob = blob) => {
     const contentBase64 = await blobToBase64(blob)
     const res = await uploadMutation.mutateAsync({
       name: filenameForMime(originalName, mime),
       contentBase64,
       contentType: mime,
     })
-    return `img:${res.key}`
+    return rememberUpload(res.key, original, blob)
   }
 
   // Reached through a ref so the diagram pass below can depend on the document
@@ -1254,6 +1312,7 @@ export default function EditorPage() {
    * keystroke would fail identically and toast identically.
    */
   useEffect(() => {
+    if (layout.manualDiagrams) return
     // A set: the same diagram pasted twice must not be uploaded twice.
     const wanted = new Set<string>()
     for (const b of parsed.blocks) {
@@ -1309,7 +1368,7 @@ export default function EditorPage() {
       })()
     }, 1200)
     return () => window.clearTimeout(timer)
-  }, [parsed, diagramRefs, diagramRevision])
+  }, [parsed, diagramRefs, diagramRevision, layout.manualDiagrams])
 
   /**
    * Tell the owner their previous upload is now unreferenced.
@@ -1446,16 +1505,41 @@ export default function EditorPage() {
    * Re-crop an image that is already uploaded. The stored image is fetched back
    * and re-uploaded under a new key, so the old one can be cleaned up later.
    */
+  const publishCachedImage = async (item: MaterialItem) => {
+    if (!activeDoc || !window.confirm(t('reed.public'))) return
+    const docId = activeId
+    const id = trackImage(docId, item.alt, item.occurrence)
+    if (id === null) return reportMissingTarget(docId, item.no)
+    setUploadingKey(item.no + '-' + item.alt)
+    try {
+      const image = await readReedImage(item.src)
+      if (!image) throw new Error(t('reed.previewMissing'))
+      const ref = await uploadBlob(image.rendered, image.rendered.type, 'image', image.original)
+      if (writeTrackedImage(docId, id, ref, item.no)) toast.success(t('reed.uploaded'))
+    } catch (error) {
+      dropWrite(docId, id)
+      toast.error(t('editor.toast.uploadFailedPlain'), {
+        description: error instanceof Error ? error.message : t('editor.toast.uploadRetry'),
+      })
+    } finally {
+      setUploadingKey(null)
+    }
+  }
+
   const recropImage = async (item: MaterialItem) => {
     if (!activeDoc) return
     const key = item.src.startsWith('img:') ? item.src.slice(4) : ''
-    if (!key) {
+    if (!key && !isReedLocal(item.src)) {
       toast.error(t('editor.toast.notOwnImage'))
       return
     }
     setUploadingKey(`${item.no}-${item.alt}`)
     try {
-      const file = await fileFromImageUrl(`${window.location.origin}/api/img/${key}`, item.alt || 'image')
+      const cached = await readReedImage(item.src).catch(() => undefined)
+      if (!cached && !key) throw new Error(t('reed.previewMissing'))
+      const file = cached
+        ? new File([cached.original], item.alt || 'image', { type: cached.original.type })
+        : await fileFromImageUrl(`${window.location.origin}/api/img/${key}`, item.alt || 'image')
       // Hand it to the same manual cropper, which keeps the carousel ratio.
       // Remember the old key so the owner can be told the previous copy is now
       // unused; uploading always mints a new key, so the old object stays behind.
@@ -1502,7 +1586,10 @@ export default function EditorPage() {
       return
     }
     try {
-      const ref = await uploadBlob(blob, mime, file.name)
+      // A local recrop does not grant permission to publish the image.
+      const local = task.item && isReedLocal(task.item.src)
+      const ref = local ? 'reed-local:' + uid() : await uploadBlob(blob, mime, file.name, file)
+      if (local) await saveReedImage(ref, file, blob)
       if (task.mode === 'carousel' && task.item) {
         if (writeTrackedImage(docId, targetId, ref, label)) {
           toast.success(t('editor.toast.croppedFilled', { label }))
@@ -1641,7 +1728,29 @@ export default function EditorPage() {
    */
   const handleHtml = (html: string, plain: string): boolean => {
     const rp = richPasteRef.current
-    if (!rp) return false
+    const pastePlain = () => {
+      const state = editorRef.current?.getState()
+      if (!state || rp?.isMostlyCode(plain) || rp?.looksLikeMarkdown(plain)) return false
+      const kept = keepParagraphs(plain, state.text.slice(0, state.from))
+      if (!kept) return false
+      const paste = (text: string) => {
+        const end = state.from + text.length
+        const doc = state.text.slice(0, state.from) + text + state.text.slice(state.to)
+        editorRef.current?.applyEdit({ doc, from: end, to: end })
+        return doc
+      }
+      const applied = paste(kept)
+      toast(t('paste.paragraphs'), {
+        id: 'plain-paste', duration: 6500,
+        action: { label: t('paste.original'), onClick: () => {
+          if (activeIdRef.current === activeId && editorRef.current?.getState()?.text === applied) {
+            paste(plain.replace(/\r\n?/g, '\n'))
+          } else toast.info(t('paste.changed'))
+        } },
+      })
+      return true
+    }
+    if (!rp || !html) return pastePlain()
     const d = rp.classifyPaste(html, plain)
     if (d.kind === 'image-placeholder') {
       // Claim the event: inserting "[Image #1]" into the article helps nobody.
@@ -1653,7 +1762,7 @@ export default function EditorPage() {
       toast.success(t('editor.toast.insertedCode'), { description: d.reason })
       return true
     }
-    if (!d.convert) return false
+    if (!d.convert) return d.kind === 'plain-text' && pastePlain()
     const md = rp.htmlToDialect(html)
     if (!md.trim()) return false
     editorRef.current?.insertAt(null, md)
@@ -1851,6 +1960,13 @@ export default function EditorPage() {
       data-onboarding="editor"
       className="flex h-full min-w-0 flex-col bg-surface-sunken"
       onDragOver={(e) => e.preventDefault()}
+      onDropCapture={event => {
+        const file = event.dataTransfer.files[0]
+        if (!file || !/\.reed$/i.test(file.name)) return
+        event.preventDefault()
+        event.stopPropagation()
+        if (!importing) void handleImportFile(file, 'reed')
+      }}
       onDrop={(e) => {
         // CodeMirror claims drops inside the editor and preventDefaults
         // them; handling those here too would open a second picker. This
@@ -1870,8 +1986,14 @@ export default function EditorPage() {
           <button data-open-ai-diagram onClick={() => setAiDiagramOpen(true)} className="ya-btn ya-btn-secondary ya-btn-sm">{t('editor.aiDiagram')}</button>
         </div>
       </div>
+      {layout.manualDiagrams && parsed.blocks.some(b => b.type === 'code' && diagramOf(b.lang)) && (
+        <button className="ya-link-btn px-3 py-2 text-xs" data-reed-diagrams onClick={() => {
+          changeLayout(old => ({ ...old, manualDiagrams: undefined }))
+          retryDiagrams()
+        }}>{t('reed.diagrams')}</button>
+      )}
       <MarkdownToolbar state={toolbarState} brush={brush} onAction={runAction} onBrush={handleBrush} scrollable={phone} />
-      <div className="min-h-0 flex-1">
+      <div className="relative min-h-0 flex-1">
         {contentReadiness.state !== 'ready' ? (
           // No body, no editor: an empty CodeMirror would look like an empty
           // article the author could type into and then save over the real one.
@@ -1918,6 +2040,18 @@ export default function EditorPage() {
             onPaint={brush !== 'off' ? handlePaint : undefined}
           />
         )}
+        {showSample && (
+          <div data-start-writing className="pointer-events-none absolute inset-x-0 top-[14%] max-h-[78%] overflow-auto px-6 text-center">
+            <h2 className="text-xl font-semibold tracking-tight text-ink-1">{t('start.title')}</h2>
+            <p className="mt-2 text-[13px] text-ink-2">{t('start.hint')}</p>
+            <div className="mx-auto mt-5 flex max-w-md flex-wrap justify-center gap-2">
+              <button className="ya-btn ya-btn-secondary ya-btn-sm pointer-events-auto" onClick={() => chooseImport('docx')}>{t('start.word')}</button>
+              <button className="ya-btn ya-btn-secondary ya-btn-sm pointer-events-auto" onClick={() => chooseImport('markdown')}>{t('start.md')}</button>
+              <button className="ya-btn ya-btn-secondary ya-btn-sm pointer-events-auto" onClick={() => addSampleDoc()}>{t('start.sample')}</button>
+            </div>
+            <button className="ya-link-btn pointer-events-auto mt-4 text-[12px]" onClick={startTour}>{t('start.tour')}</button>
+          </div>
+        )}
       </div>
       {activeConflict && !conflictOpen && (
         <button
@@ -1963,39 +2097,39 @@ export default function EditorPage() {
   const longLoadedVersion = cardTemplates.templates.length + cardTemplates.publicTemplates.length + (cardTemplates.loading ? 0 : 1)
   const previewPaneBody = previewMode === 'cards' ? (
     <Suspense fallback={<div className="p-4 text-ink-2" role="status">{t('cards.measuring')}</div>}>
-      <CardsView ref={cardsViewRef} doc={parsed} source={deferredContent} title={activeDoc?.name ?? ''} accent={theme.ui.accent}
-        sig={settings.sig} math={mathSvgs} resolveDiagram={resolveDiagram} diagramStates={viewDiagramStates}
+      <CardsView key={activeId} ref={cardsViewRef} doc={parsed} source={deferredContent} title={activeDoc?.name ?? ''} accent={theme.ui.accent}
+        sig={layout.sig} math={mathSvgs} resolveDiagram={resolveDiagram} diagramStates={viewDiagramStates}
         onRetryMath={retryMath} onRetryDiagrams={retryDiagrams}
         options={cardOptions} onStatusChange={setCardsStatus} />
     </Suspense>
   ) : previewMode === 'long' ? (
     <Suspense fallback={<div className="p-4 text-ink-2" role="status">{t('long.measuring')}</div>}>
-      <LongImageView ref={longImageViewRef} doc={parsed} source={deferredContent} title={activeDoc?.name ?? ''}
-        sig={settings.sig} math={mathSvgs} resolveDiagram={resolveDiagram} options={longOptions}
+      <LongImageView key={activeId} ref={longImageViewRef} doc={parsed} source={deferredContent} title={activeDoc?.name ?? ''}
+        sig={layout.sig} math={mathSvgs} resolveDiagram={resolveDiagram} options={longOptions}
         diagramStates={viewDiagramStates} onRetryMath={retryMath} onRetryDiagrams={retryDiagrams}
         template={longTemplate} loadedVersion={longLoadedVersion} onStatusChange={setLongStatus} />
     </Suspense>
   ) : (
     <PreviewPane
       ref={previewRef}
-      html={rendered.html}
+      html={sampleHtml ?? rendered.html}
       stats={rendered.stats}
       blockOffsets={rendered.blockOffsets}
       width={previewWidth}
       onWidthChange={setPreviewWidth}
       onScroll={onPreviewScroll}
       onLayout={onPreviewLayout}
-      themeName={theme.name}
+      themeName={showSample ? t('start.preview') : theme.name}
     />
   )
 
   const sidebarPaneBody = (
-    <SidePanel
+    <SidePanel key={activeId}
       tab={sideTab}
       onTabChange={setSideTab}
       mode={previewMode}
-      themeId={settings.themeId}
-      onTheme={(id) => setSettings((s) => ({ ...s, themeId: id }))}
+      themeId={layout.themeId}
+      onTheme={(id) => changeLayout(old => ({ ...old, themeId: id }))}
       renderPreview={renderThemePreview}
       themePanelVisible={!phone || pane === 'side'}
       onOpenThemes={() => navigate('/themes')}
@@ -2018,8 +2152,12 @@ export default function EditorPage() {
       materials={materials}
       titles={parsed.meta.titles}
       cover={parsed.meta.cover}
-      sig={settings.sig}
-      onSig={(sig) => setSettings((s) => ({ ...s, sig }))}
+      sig={layout.sig}
+      onSig={(sig) => changeLayout(old => ({ ...old, sig }))}
+      onDefaultLayout={() => {
+        try { saveLayoutDefault(layout); toast.success(t('layout.savedDefault')) }
+        catch { toast.error(t('layout.defaultFailed')) }
+      }}
       syncScroll={settings.syncScroll}
       onSyncScrollChange={(v) => setSettings((s) => ({ ...s, syncScroll: v }))}
       zoom={settings.zoom}
@@ -2035,6 +2173,7 @@ export default function EditorPage() {
       onClear={clearImage}
       onRemove={removeImage}
       onRecrop={(item) => void recropImage(item)}
+      onPublishImage={item => void publishCachedImage(item)}
       onCarouselRatio={changeCarouselRatio}
       uploadingKey={uploadingKey}
       onOpenRemoteMcp={() => setRemoteMcpOpen(true)}
@@ -2044,6 +2183,7 @@ export default function EditorPage() {
   )
 
   return (
+    <ArticlePicks.Provider value={articlePicks}>
     <div data-layout-mode={mode} className="ya-page ya-viewport ya-safe-x ya-safe-b flex flex-col overflow-hidden">
       <TopBar
         docs={docs}
@@ -2094,16 +2234,7 @@ export default function EditorPage() {
         copied={copied}
         onCopy={handleCopy}
         onExport={handleExport}
-        onImport={(kind) => {
-          importKindRef.current = kind
-          setImportKind(kind)
-          // The chooser must see the new type immediately; React may not commit
-          // the JSX attribute before input.click() opens it.
-          const input = importRef.current
-          if (!input) return
-          input.accept = IMPORT_ACCEPT[kind]
-          input.click()
-        }}
+        onImport={chooseImport}
         importing={importing}
         onOpenReferences={() => navigate('/references')}
         panelOpen={panelOpen}
@@ -2381,6 +2512,9 @@ export default function EditorPage() {
         </Suspense>
       )}
 
+      {packDocs && <Suspense fallback={null}>
+        <ReedExport docs={packDocs} close={() => setPackDocs(null)} />
+      </Suspense>}
       <Dialog open={conflictOpen && activeConflict !== null} onOpenChange={setConflictOpen}>
         <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-[560px]">
           <DialogHeader>
@@ -2467,5 +2601,6 @@ export default function EditorPage() {
 
       <Toaster position="bottom-center" toastOptions={{ style: { borderRadius: 10 } }} />
     </div>
+    </ArticlePicks.Provider>
   )
 }

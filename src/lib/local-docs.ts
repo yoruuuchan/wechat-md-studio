@@ -28,7 +28,7 @@ export interface LocalCommit {
   changedIds: string[]
 }
 
-const FIELDS = ['name', 'content', 'savedAt', 'deletedAt', 'source', 'baseHash', 'remoteMcp', 'contentLoaded', 'bodyState', 'recovery'] as const
+const FIELDS = ['name', 'content', 'layout', 'autoName', 'savedAt', 'deletedAt', 'source', 'baseHash', 'remoteMcp', 'contentLoaded', 'bodyState', 'recovery'] as const
 
 /** A stable representation of the fields a document writer actually owns. */
 export function localDocValue(doc: LocalDocRecord): DocRecord {
@@ -39,6 +39,8 @@ export function localDocValue(doc: LocalDocRecord): DocRecord {
     id: doc.id,
     name: doc.name,
     content: doc.content,
+    layout: doc.layout,
+    autoName: doc.autoName,
     updatedAt: doc.updatedAt,
     savedAt: doc.savedAt ?? null,
     deletedAt: doc.deletedAt ?? null,
@@ -65,7 +67,7 @@ export function sameLocalDoc(a: LocalDocRecord, b: LocalDocRecord): boolean {
  * instead of the article. Only a different name or body is a competing version.
  */
 export function sameArticleText(a: LocalDocRecord, b: LocalDocRecord): boolean {
-  return a.name === b.name && a.content === b.content
+  return a.name === b.name && a.content === b.content && JSON.stringify(a.layout) === JSON.stringify(b.layout)
 }
 
 /** Rebase only this page's later changes onto a completed earlier save. */
@@ -255,7 +257,7 @@ export function planLocalCommit(
     }
     // Text or a rename in a stale live view cannot silently revive a deleted id.
     if (current.deletedAt !== null && before.deletedAt === null &&
-      (after.content !== before.content || after.name !== before.name)) {
+      !sameArticleText(after, before)) {
       preserveConflict(change, current)
       continue
     }

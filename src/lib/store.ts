@@ -1,3 +1,4 @@
+import { newLayout, type ArticleLayout } from './article-layout'
 import type { SignatureConfig } from './types'
 import type { UploadSizeChoice } from './image-compress'
 import { SAMPLE_DOC } from './sample'
@@ -18,6 +19,8 @@ import type { RemoteMcpBinding } from '@contracts/remote-mcp'
 import { t } from './i18n'
 
 export interface DocRecord {
+  layout?: ArticleLayout
+  autoName?: boolean
   id: string
   name: string
   content: string
@@ -96,10 +99,8 @@ const INDEX_KEY = 'mopai.index.v2'
 const MIGRATED_KEY = 'mopai.migrated.v2'
 const ACTIVE_KEY = 'mopai.active.v1'
 const SETTINGS_KEY = 'mopai.settings.v1'
-/** One-time migration marker: browsers whose storage predates the sample. */
+/** Keep older builds from planting the sample if they reopen this profile. */
 const SAMPLE_SEEDED_KEY = 'mopai.sample.v1'
-// Recognize both sample generations without rewriting a user's saved article.
-const SAMPLE_MARKERS = ['欢迎使用芦苇', '欢迎使用公众号排版助手']
 
 /** How many recently removed ids the index remembers, to keep a stale body from coming back. */
 const TOMBSTONE_LIMIT = 200
@@ -289,11 +290,6 @@ export function uid(): string {
   return Math.random().toString(36).slice(2, 10) + Date.now().toString(36)
 }
 
-/** Empty means "nothing but the front-matter skeleton": the old blank default. */
-function bodyIsEmpty(content: string): boolean {
-  return content.replace(/^---[\s\S]*?---\n?/, '').trim() === ''
-}
-
 function readBodyState(value: unknown): BodyState | undefined {
   return value === 'stub' || value === 'read-failed' || value === 'missing' ? value : undefined
 }
@@ -334,6 +330,7 @@ function indexEntryOf(doc: DocRecord): DocIndexEntry {
   return {
     id: doc.id,
     name: doc.name,
+    autoName: doc.autoName,
     updatedAt: doc.updatedAt,
     savedAt: doc.savedAt,
     deletedAt: doc.deletedAt,
@@ -514,12 +511,8 @@ export async function loadDocs(options: { trackBase?: boolean } = {}): Promise<L
     docs = []
     removed = []
   } else {
-    // Nothing on this browser yet: the sample article is the front page. It is
-    // written out here, before the editor can autosave an unchanged snapshot:
-    // the first save of a doc that only exists in memory has nothing to compare
-    // against, so leaving it unwritten would strand an index entry without a
-    // body and the next load would report a missing article.
-    const first = createSampleDoc()
+    // The syntax sample is opt-in. Never seed it into a real manuscript.
+    const first = createDoc()
     safeSet(SAMPLE_SEEDED_KEY, '1')
     // When the body store cannot be read, writing now would replace the read
     // failure in the status bar with a write failure and still leave nothing
@@ -555,34 +548,7 @@ export async function loadDocs(options: { trackBase?: boolean } = {}): Promise<L
   }
 
   if (trackBase) rememberLocalDocs(docs)
-  const seeded = await applySampleSeed(docs, pickActive(docs, safeGet(ACTIVE_KEY)))
-  if (trackBase) rememberLocalDocs(seeded.docs)
-  return { ...seeded, bodyReadFailed: bodiesFailed }
-}
-
-/**
- * Browsers that stored docs before the sample existed keep their old blank
- * default forever otherwise - and a blank active article also makes every theme
- * thumbnail in the picker render as empty paper. Awaited, not fire-and-forget:
- * a write still in flight while the caller renders is a write that can land
- * after the next load has already read the old state.
- */
-async function applySampleSeed(docs: DocRecord[], activeId: string): Promise<{ docs: DocRecord[]; activeId: string }> {
-  if (!docs.length || safeGet(SAMPLE_SEEDED_KEY)) return { docs, activeId }
-  safeSet(SAMPLE_SEEDED_KEY, '1')
-  let out = docs
-  let sample = out.find((d) => SAMPLE_MARKERS.some((marker) => d.content.includes(marker)))
-  if (!sample) {
-    sample = createSampleDoc()
-    out = [sample, ...out]
-  }
-  let active = activeId
-  const current = out.find((d) => d.id === active)
-  // A stub's empty `content` is not an empty article, so it must not lose its
-  // place to the sample.
-  if (!current || (current.contentLoaded !== false && bodyIsEmpty(current.content))) active = sample.id
-  await saveDocs(out, active)
-  return { docs: out, activeId: active }
+  return { docs, activeId: pickActive(docs, safeGet(ACTIVE_KEY)), bodyReadFailed: bodiesFailed }
 }
 
 function safeGet(key: string): string | null {
@@ -981,7 +947,9 @@ export function createDoc(): DocRecord {
   return {
     id: uid(),
     name: t('common.unnamedDoc'),
-    content: '---\ntitles:\n  - \n---\n\n',
+    autoName: true,
+    content: '',
+    layout: newLayout(loadSettings()),
     updatedAt: Date.now(),
     savedAt: null,
     deletedAt: null,
@@ -995,6 +963,7 @@ export function createSampleDoc(): DocRecord {
     id: uid(),
     name: '示例稿 · 语法速览',
     content: SAMPLE_DOC,
+    layout: { ...newLayout(loadSettings()), sig: { layout: 'Yoru', proof: 'Yoru', review: 'Yoru' } },
     updatedAt: Date.now(),
     savedAt: null,
     deletedAt: null,

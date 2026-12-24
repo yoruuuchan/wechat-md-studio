@@ -1,3 +1,4 @@
+import type { ArticleLayout } from "../contracts/article-layout";
 import { sqliteTable, integer, text, blob, primaryKey } from "drizzle-orm/sqlite-core";
 
 // Upload ledger. Only keys are stored — never URLs, since a key is what the
@@ -43,15 +44,10 @@ export const docs = sqliteTable("docs", {
   savedAt: integer("savedAt", { mode: "timestamp" }),
   deletedAt: integer("deletedAt", { mode: "timestamp" }),
   source: text("source"),
-  // sha256-16 of name+content (see api/lib/doc-hash.ts), maintained on every
-  // write and used as the compare-and-swap predicate for both doors. Older rows
-  // may still carry a content-only token until their next successful write.
-  // Declared last on
-  // purpose: the column was added after release with ALTER TABLE, which appends,
-  // and the sqlite-proxy driver maps rows positionally — a different order here
-  // silently shifts every field. NULL only on rows older than the column; the
-  // boot migration backfills them.
+  // Lock token for the name, body and optional article layout. Keep all
+  // appended fields in SQLite migration order for positional row readers.
   hash: text("hash"),
+  layout: text("layout", { mode: "json" }).$type<ArticleLayout>(),
 });
 
 export type DocRow = typeof docs.$inferSelect;

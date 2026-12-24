@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { documentHash } from './content-hash'
-import { conflictCopyName, planMerge, type RemoteDocMeta } from './docs-merge'
+import { conflictCopyName, latestConflictCopy, planMerge, type RemoteDocMeta } from './docs-merge'
 import { createSampleDoc, type DocRecord } from './store'
 import { documentHash as serverDocumentHash } from '../../api/lib/doc-hash'
 
@@ -31,6 +31,24 @@ async function remoteDoc(over: { id: string; content: string } & Partial<RemoteD
     ...rest,
   }
 }
+
+it('keeps edits made while a conflict copy is being saved and retains its real cloud base', () => {
+  const saved = localDoc({ id: 'copy', name: 'snapshot', content: 'old', baseHash: 'server', savedAt: NOW })
+  const live = { ...createSampleDoc(), name: 'edited', content: 'new' }
+  expect(latestConflictCopy(saved, live)).toMatchObject({
+    id: 'copy', name: conflictCopyName('edited'), content: 'new', layout: live.layout,
+    autoName: false, baseHash: 'server', savedAt: NOW,
+  })
+  expect(saved.content).toBe('old')
+})
+
+it('matches reordered layout keys across browsers and detects a layout-only change', async () => {
+  const layout = createSampleDoc().layout!
+  const reordered = { ...layout, sig: { review: 'Yoru', proof: 'Yoru', layout: 'Yoru' } }
+  const version = await documentHash('name', 'body', reordered)
+  expect(version).toBe(serverDocumentHash('name', 'body', layout))
+  expect(version).not.toBe(serverDocumentHash('name', 'body', { ...layout, themeId: 'changed' }))
+})
 
 describe('document hash parity with the server', () => {
   it('produces the same name+content token as api/lib/doc-hash', async () => {

@@ -1,4 +1,5 @@
-import { useMemo, useRef } from 'react'
+import { useMemo, useRef, useSyncExternalStore } from 'react'
+import { isReedLocal, isReedImageUnavailable, subscribeReedImages, reedImageRevision } from '@/lib/reed-assets'
 import { Link } from 'react-router'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import type { MaterialItem } from '@/lib/render'
@@ -46,6 +47,7 @@ interface Props {
   titles: string[]
   cover: string
   sig: SignatureConfig
+  onDefaultLayout: () => void
   onSig: (s: SignatureConfig) => void
   syncScroll: boolean
   onSyncScrollChange: (v: boolean) => void
@@ -60,6 +62,7 @@ interface Props {
   onRemove: (item: MaterialItem) => void
   /** Re-open the cropper for an already uploaded image. */
   onRecrop: (item: MaterialItem) => void
+  onPublishImage: (item: MaterialItem) => void
   /** Change the frame ratio of a whole carousel. */
   onCarouselRatio: (carouselOrdinal: number, ratio: CarouselRatio) => void
   uploadingKey: string | null
@@ -75,6 +78,7 @@ function Label({ children }: { children: React.ReactNode }) {
 
 export default function SidePanel(p: Props) {
   const { t } = useI18n()
+  useSyncExternalStore(subscribeReedImages, reedImageRevision)
   const fileRef = useRef<HTMLInputElement>(null)
   const pendingRef = useRef<MaterialItem | null>(null)
 
@@ -158,7 +162,11 @@ export default function SidePanel(p: Props) {
           <span className="text-[12px] text-ink-3">
             {t(m.kind === '单图' ? 'panel.kind.single' : m.kind === '轮播' ? 'panel.kind.carousel' : 'panel.kind.gallery')}
           </span>
-          {m.hasSrc ? (
+          {isReedLocal(m.src) || isReedImageUnavailable(m.src) ? (
+            <span className="ml-auto shrink-0 rounded-md bg-warn-100 px-1.5 text-[11px] text-warn-700">
+              {t(isReedLocal(m.src) ? 'reed.local' : 'reed.broken')}
+            </span>
+          ) : m.hasSrc ? (
             <span className="ml-auto shrink-0 rounded-md bg-ok-100 px-1.5 text-[11px] text-ok-700">{t('panel.row.uploaded')}</span>
           ) : (
             <span className="ml-auto shrink-0 rounded-md bg-warn-100 px-1.5 text-[11px] text-warn-700">{t('panel.row.pending')}</span>
@@ -166,6 +174,10 @@ export default function SidePanel(p: Props) {
         </button>
       </div>
       <p className="mt-1 text-[13px] leading-relaxed text-ink-1">{m.desc}</p>
+      {(isReedLocal(m.src) || isReedImageUnavailable(m.src)) && (
+        <button data-reed-upload={m.no} className="ya-link-btn mt-1 text-xs" disabled={!!p.uploadingKey}
+          onClick={() => p.onPublishImage(m)}>{t('reed.upload')}</button>
+      )}
       <div className="mt-1.5 flex items-center justify-between gap-2">
         <span className="min-w-0 truncate text-[12px] text-ink-3">{m.alt || t('common.unnamed')}</span>
         {rowButtons(m)}
@@ -320,6 +332,7 @@ export default function SidePanel(p: Props) {
                   value={p.sig[key]}
                   onChange={(e) => p.onSig({ ...p.sig, [key]: e.target.value })}
                   className="ya-input min-w-0 flex-1 !h-9"
+                  maxLength={120}
                   placeholder={t('panel.sig.placeholder')}
                 />
               </label>
@@ -327,6 +340,9 @@ export default function SidePanel(p: Props) {
           </div>
           <p className="mt-3 text-[11px] leading-relaxed text-ink-3">
             {t('panel.sig.note')}
+            <button type="button" data-default-layout className="ya-link-btn mt-2 block" onClick={p.onDefaultLayout}>
+              {t('layout.makeDefault')}
+            </button>
           </p>
         </TabsContent>
 

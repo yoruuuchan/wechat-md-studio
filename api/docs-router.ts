@@ -1,3 +1,4 @@
+import { articleLayoutSchema } from "../contracts/article-layout";
 import { z } from "zod";
 import { and, desc, eq, inArray, isNotNull, isNull, sql } from "drizzle-orm";
 import { createRouter, authedQuery } from "./middleware";
@@ -10,7 +11,7 @@ import type { DocRow } from "../db/schema";
  * The browser's document door.
  *
  * Concurrency: every write that targets an existing row is a compare-and-swap
- * on `docs.hash` (the name+content hash from ./lib/doc-hash, the same token the
+ * on `docs.hash` (the document version from ./lib/doc-hash, the same token the
  * agent door calls `baseHash`). `updatedAt` is a display timestamp — it carries
  * the *client's* clock at second granularity and must never be used as a lock.
  *
@@ -23,6 +24,7 @@ const DocInput = z.object({
   id: z.string().min(1).max(64),
   name: z.string().max(200),
   content: z.string().max(2_000_000),
+  layout: articleLayoutSchema.optional(),
   updatedAt: z.number(),
   /**
    * The `hash` this edit is based on, as returned by list/get/save. Absent or
@@ -56,6 +58,7 @@ function conflictPayload(row: DocRow, hash: string) {
     id: row.id,
     name: row.name,
     content: row.content,
+    layout: row.layout ?? undefined,
     updatedAt: row.updatedAt.getTime(),
     savedAt: row.savedAt ? row.savedAt.getTime() : null,
     deletedAt: row.deletedAt ? row.deletedAt.getTime() : null,
@@ -124,6 +127,7 @@ export const docsRouter = createRouter({
           id: row.id,
           name: row.name,
           content: row.content,
+          layout: row.layout ?? undefined,
           updatedAt: row.updatedAt.getTime(),
           savedAt: row.savedAt ? row.savedAt.getTime() : null,
           source: row.source,
@@ -146,6 +150,7 @@ export const docsRouter = createRouter({
           id: docs.id,
           name: docs.name,
           content: docs.content,
+          layout: docs.layout,
           updatedAt: docs.updatedAt,
           savedAt: docs.savedAt,
           source: docs.source,
@@ -183,9 +188,11 @@ export const docsRouter = createRouter({
       return { ok: true as const, savedAt: null, missing: true as const, hash: null };
     }
 
-    const currentHash = existing.hash ?? documentHash(existing.name, existing.content);
-    const nextHash = documentHash(input.name, input.content);
-    const sameDocument = existing.name === input.name && existing.content === input.content;
+    const currentHash = existing.hash ?? documentHash(existing.name, existing.content, existing.layout);
+    const layout = input.layout ?? existing?.layout ?? null;
+    const nextHash = documentHash(input.name, input.content, layout);
+    const sameDocument = existing.name === input.name && existing.content === input.content &&
+      JSON.stringify(existing.layout ?? null) === JSON.stringify(layout);
     // Identical document data is an idempotent re-save — no lock to check, and
     // it upgrades a legacy content-only hash. Any actual edit needs its base.
     if (!sameDocument && input.baseHash !== currentHash) {
@@ -195,6 +202,7 @@ export const docsRouter = createRouter({
     const applied = await applyCheckedEdit(ctx.user.id, input.id, currentHash, nextHash, {
       name: input.name,
       content: input.content,
+      layout,
       updatedAt: now,
       hash: nextHash,
     });
@@ -220,7 +228,8 @@ export const docsRouter = createRouter({
   saveToDrafts: authedQuery.input(DocInput).mutation(async ({ ctx, input }) => {
     const now = new Date(input.updatedAt || Date.now());
     const existing = await findOwnedDoc(ctx.user.id, input.id);
-    const nextHash = documentHash(input.name, input.content);
+    const layout = input.layout ?? existing?.layout ?? null;
+    const nextHash = documentHash(input.name, input.content, layout);
 
     if (!existing) {
       await getDb().insert(docs).values({
@@ -228,6 +237,7 @@ export const docsRouter = createRouter({
         ownerId: ctx.user.id,
         name: input.name,
         content: input.content,
+        layout,
         createdAt: now,
         updatedAt: now,
         savedAt: now,
@@ -236,8 +246,9 @@ export const docsRouter = createRouter({
       return { ok: true as const, savedAt: now.getTime(), conflict: false as const, hash: nextHash, missing: false as const };
     }
 
-    const currentHash = existing.hash ?? documentHash(existing.name, existing.content);
-    const sameDocument = existing.name === input.name && existing.content === input.content;
+    const currentHash = existing.hash ?? documentHash(existing.name, existing.content, existing.layout);
+    const sameDocument = existing.name === input.name && existing.content === input.content &&
+      JSON.stringify(existing.layout ?? null) === JSON.stringify(layout);
     if (!sameDocument && input.baseHash !== currentHash) {
       return { ok: false as const, conflict: true as const, current: conflictPayload(existing, currentHash) };
     }
@@ -248,6 +259,7 @@ export const docsRouter = createRouter({
     const applied = await applyCheckedEdit(ctx.user.id, input.id, currentHash, nextHash, {
       name: input.name,
       content: input.content,
+      layout,
       updatedAt: now,
       savedAt: now,
       deletedAt: null,
@@ -292,9 +304,10 @@ export const docsRouter = createRouter({
               ownerId: ctx.user.id,
               name: d.name,
               content: d.content,
+              layout: d.layout,
               createdAt: new Date(d.updatedAt || Date.now()),
               updatedAt: new Date(d.updatedAt || Date.now()),
-              hash: documentHash(d.name, d.content),
+              hash: documentHash(d.name, d.content, d.layout),
               // Imported work is not archived until the user saves it; savedAt
               // is left out so it defaults to NULL.
             })),
@@ -506,12 +519,13 @@ async function applyCheckedEdit(
 
   const fresh = await findOwnedDoc(ownerId, id);
   if (!fresh) return { kind: "missing" };
-  const freshHash = fresh.hash ?? documentHash(fresh.name, fresh.content);
+  const freshHash = fresh.hash ?? documentHash(fresh.name, fresh.content, fresh.layout);
   // The racer wrote exactly what this edit wanted. If the stored token is a
   // legacy content hash, upgrade it once so both doors share the new version.
   if (
     fresh.name === patch.name &&
-    fresh.content === patch.content
+    fresh.content === patch.content &&
+    JSON.stringify(fresh.layout ?? null) === JSON.stringify(patch.layout ?? null)
   ) {
     if (freshHash !== nextHash) {
       await swapOwnedDoc(ownerId, id, freshHash, { hash: nextHash });
