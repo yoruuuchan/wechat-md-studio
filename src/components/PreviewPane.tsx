@@ -3,6 +3,7 @@ import { toast } from 'sonner'
 import type { RenderStats } from '@/lib/types'
 import { fillBlockOffsets } from '@/lib/sync-scroll'
 import { serializeWechatSelection } from '@/lib/selection-copy'
+import { hasPreviewOnlyImage, previewOnlyHtml, watchReedPreview } from '@/lib/reed-preview'
 import type { PreviewScrollHandle } from '@/hooks/useSyncScroll'
 import { useI18n } from '@/hooks/useI18n'
 import { ensureFontSheetsFor } from '@/lib/font-catalog'
@@ -26,19 +27,25 @@ interface Props {
   themeName?: string
 }
 
-// 预览 DOM 即复制 DOM：dangerouslySetInnerHTML 渲染的就是复制出去的同一字符串。
-// 同步滚动因此不能往输出里塞 id/class 锚点（两者都是公众号红线），改成由
-// renderDoc 给出「第 i 个 block 落在第几个顶层子元素」，在这里量像素位置。
+// Full-article copy always uses the renderer's HTML. Preview-only image URLs
+// stay inside this component. Scroll sync measures top-level block offsets so
+// it never has to inject anchors into the article.
 const PreviewPane = forwardRef<PreviewScrollHandle, Props>(function PreviewPane(
   { html, stats, width, onWidthChange, blockOffsets, onScroll, onLayout, themeName },
   ref,
 ) {
   const { t } = useI18n()
-  const article = useMemo(() => ({ __html: html }), [html])
+  const article = useMemo(() => ({ __html: previewOnlyHtml(html) }), [html])
   // Themes may name a family from a sheet that is not on the first paint.
   useEffect(() => { if (html) void ensureFontSheetsFor(html) }, [html])
   const scrollerRef = useRef<HTMLDivElement>(null)
   const contentRef = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    if (!contentRef.current) return
+    return watchReedPreview(contentRef.current, () => {
+      toast.error(t('reed.previewMissing'), { id: 'reed-preview-missing' })
+    })
+  }, [html, t])
   const onScrollRef = useRef(onScroll)
   // eslint-disable-next-line react-hooks/refs -- "latest callback" ref: kept fresh during render so a scroll event between the render and the next commit still reaches the newest handler. Assigning in an effect would leave the ref one commit stale.
   onScrollRef.current = onScroll
@@ -58,6 +65,10 @@ const PreviewPane = forwardRef<PreviewScrollHandle, Props>(function PreviewPane(
     const payload = serializeWechatSelection(root, window.getSelection())
     if (!payload) return
     event.preventDefault()
+    if (hasPreviewOnlyImage(payload.html)) {
+      toast.warning(t('reed.previewCopy'))
+      return
+    }
     event.clipboardData.setData('text/html', payload.html)
     event.clipboardData.setData('text/plain', payload.plainText)
     toast.success(t('preview.copiedSelection'))

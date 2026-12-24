@@ -4,6 +4,7 @@ import {
 } from './cards'
 import { t } from './i18n'
 import { userFontCss } from './user-fonts'
+import { reedPreviewBlob } from './reed-assets'
 
 /** Faces the embedder should keep, plus package faces that need no fetch. */
 export interface CardFontEmbedSpec {
@@ -30,12 +31,14 @@ export async function prepareCardImages(root: HTMLElement, signal: AbortSignal):
     const src = img.src
     try {
       if (!src.startsWith('data:image/')) {
-        const response = await fetch(src, {
-          signal: AbortSignal.any([signal, AbortSignal.timeout(10_000)]),
-          credentials: new URL(src).origin === location.origin ? 'same-origin' : 'omit',
-        })
-        if (!response.ok) throw new Error(`image: HTTP ${response.status}`)
-        const blob = await response.blob()
+        const blob = await reedPreviewBlob(src, async () => {
+          const response = await fetch(src, {
+            signal: AbortSignal.any([signal, AbortSignal.timeout(10_000)]),
+            credentials: new URL(src).origin === location.origin ? 'same-origin' : 'omit',
+          })
+          if (!response.ok) throw new Error(`image: HTTP ${response.status}`)
+          return response.blob()
+        }, signal)
         img.src = await blobDataUrl(blob)
       }
       await img.decode()

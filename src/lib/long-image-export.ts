@@ -8,6 +8,7 @@ import { cardFontCss, markExactFontSizes, toBlobWithExactFonts } from './cards-e
 import { LONG_WIDTH, resampledPhotoWidth, type LongFormat } from './long-image'
 import { layoutLongPhotoGroups } from './long-image-render'
 import type { LongImageMetrics } from './cards'
+import { reedPreviewBlob } from './reed-assets'
 
 export const LONG_CANVAS_LIMIT_KEY = 'mopai.long-canvas-limit.v1'
 
@@ -148,7 +149,8 @@ export async function prepareLongImages(
       if (!src) continue
       originalSrc.set(img, src)
       try {
-        const blob = src.startsWith('data:image/') ? dataUrlBlob(src) : await fetchBlob(src, options.signal)
+        const blob = src.startsWith('data:image/') ? dataUrlBlob(src)
+          : await reedPreviewBlob(src, () => fetchBlob(src, options.signal), options.signal)
         const image = await decode(blob)
         decoded.push(image)
         const { width, height } = naturalSize(image)

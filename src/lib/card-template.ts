@@ -56,6 +56,8 @@ export interface CardTemplateSourceRecord {
    * tombstones are compared against this, never against the device clock.
    */
   cloudUploadedAt?: number
+  /** A portable draft must not modify an identically named account template. */
+  localOnly?: boolean
   raw: ArrayBuffer
   parsed: CardTemplateParsed
 }

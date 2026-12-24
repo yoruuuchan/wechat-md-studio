@@ -133,6 +133,11 @@ export function useCardTemplates(options: { loadPublic?: boolean; kind?: Templat
   }, [])
 
   useEffect(() => {
+    window.addEventListener('reed:templates-imported', refresh)
+    return () => window.removeEventListener('reed:templates-imported', refresh)
+  }, [refresh])
+
+  useEffect(() => {
     let alive = true
     void (async () => {
       try {
@@ -190,7 +195,7 @@ export function useCardTemplates(options: { loadPublic?: boolean; kind?: Templat
     const digest = await cardTemplateSha256(raw)
     const current = await listCardTemplateRecords()
     const sameManifest = current
-      .filter((record) => record.parsed.manifest.id === meta.id)
+      .filter((record) => !record.localOnly && record.parsed.manifest.id === meta.id)
       .sort((a, b) => b.updatedAt - a.updatedAt)[0]
     const record = await parseCardTemplateSource(raw, sameManifest?.id ?? newId())
     if (record.parsed.manifest.id !== meta.id) {
@@ -216,7 +221,7 @@ export function useCardTemplates(options: { loadPublic?: boolean; kind?: Templat
     setSync('syncing')
     try {
       const cloud = await listCloudCardTemplates()
-      const local = await listCardTemplateRecords()
+      const local = (await listCardTemplateRecords()).filter((record) => !record.localOnly)
       const candidates: LocalCardTemplateCandidate[] = []
       for (const record of local) {
         candidates.push({
@@ -290,7 +295,7 @@ export function useCardTemplates(options: { loadPublic?: boolean; kind?: Templat
         // picker stays chosen); a second copy would survive a later delete and
         // come back on reload or through the next sync.
         const copies = (await listCardTemplateRecords())
-          .filter((item) => item.parsed.manifest.id === record.parsed.manifest.id)
+          .filter((item) => !item.localOnly && item.parsed.manifest.id === record.parsed.manifest.id)
           .sort((a, b) => b.updatedAt - a.updatedAt)
         if (copies.length) {
           record = await parseCardTemplateSource(raw, copies[0].id)
@@ -334,6 +339,12 @@ export function useCardTemplates(options: { loadPublic?: boolean; kind?: Templat
     try {
       const rows = await listCardTemplateRecords()
       const record = rows.find((row) => row.id === id)
+      if (record?.localOnly) {
+        await deleteCardTemplateRecord(record.id)
+        deactivateCardTemplate(record.template)
+        refresh()
+        return { ok: true, localOnly: true }
+      }
       if (record && authenticated) {
         try {
           await deleteCloudCardTemplate(record.parsed.manifest.id)
@@ -344,7 +355,7 @@ export function useCardTemplates(options: { loadPublic?: boolean; kind?: Templat
       }
       // The cloud deletes by manifest id, so every local copy of it goes too;
       // copies stored before uploads replaced each other may still be here.
-      const copies = record ? rows.filter((row) => row.parsed.manifest.id === record.parsed.manifest.id) : []
+      const copies = record ? rows.filter((row) => !row.localOnly && row.parsed.manifest.id === record.parsed.manifest.id) : []
       for (const copy of copies) {
         deactivateCardTemplate(copy.template)
         await deleteCardTemplateRecord(copy.id)

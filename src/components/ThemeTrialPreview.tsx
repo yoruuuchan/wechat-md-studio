@@ -6,6 +6,7 @@ import type { MathSnapshot } from '@/lib/math'
 import type { DiagramCache } from '@/lib/diagram'
 import { renderDoc } from '@/lib/render'
 import { resolveImgSrc } from '@/lib/image'
+import { previewOnlyHtml, watchReedPreview } from '@/lib/reed-preview'
 import type { SignatureConfig } from '@/lib/types'
 import type { ParsedTrialDoc } from '@/hooks/useTrialArticle'
 import { useI18n } from '@/hooks/useI18n'
@@ -84,6 +85,9 @@ export function ThemeTrialPreview({
   }, [impl, doc, sig, math, diagrams])
   // Themes may name a family from a sheet that is not on the first paint.
   useEffect(() => { if (html) void ensureFontSheetsFor(html) }, [html])
+  useEffect(() => {
+    if (html && innerRef.current) return watchReedPreview(innerRef.current)
+  }, [html])
 
   useLayoutEffect(() => {
     const el = innerRef.current
@@ -108,7 +112,7 @@ export function ThemeTrialPreview({
           ref={innerRef}
           className="absolute left-0 top-0 origin-top-left"
           style={{ width: 375, transform: `scale(${scale})` }}
-          dangerouslySetInnerHTML={{ __html: html }}
+          dangerouslySetInnerHTML={{ __html: previewOnlyHtml(html) }}
         />
       ) : (
         <div className="absolute inset-0 flex items-center justify-center px-4 text-center text-[11px] leading-relaxed text-ink-3">
