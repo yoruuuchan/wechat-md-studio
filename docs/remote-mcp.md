@@ -4,18 +4,18 @@
 
 ## 普通用户：AI 帮我写
 
-芦苇编辑器左栏的「AI 帮我写」无需登录。复制提示词后补上主题、读者、资料与篇幅，交给自己常用的 AI；
-AI 能读链接时发 Skill 地址，不能读链接时复制完整 Skill。最后把 Markdown 粘回编辑器。
-页面不选择 AI，也不配置模型 API。
+芦苇编辑器左栏的「AI 帮我写」无需登录。点「复制提示词」，补上主题、读者、资料与篇幅，交给常用的 AI。
+提示词里有两个独立成行的地址。[芦苇原文](https://wechat.yoru-and-akari.dev/skill.md)打不开或内容不全时，
+AI 可以改读 [GitHub 原文](https://raw.githubusercontent.com/yoruuuchan/wechat-md-studio/master/skills/wechat-typesetter/SKILL.md)。
+写稿只需要第一节，读完「交稿前检查」即可。两个链接都读不全时，点「复制完整 Skill」粘贴给 AI。写完把 Markdown 粘回编辑器。
 
-公共地址是 [https://wechat.yoru-and-akari.dev/skill.md](https://wechat.yoru-and-akari.dev/skill.md)。
+「复制 Skill 地址」只复制芦苇原文地址。需要网页格式时可打开 [HTML 版](https://wechat.yoru-and-akari.dev/skill)。
 [writing-skill.ts](../api/lib/writing-skill.ts) 在构建时直接嵌入仓库的
 [wechat-typesetter/SKILL.md](../skills/wechat-typesetter/SKILL.md)，公开路由、网页复制和 MCP 读取共用它。
 前半部分是可独立使用的写作规则与模板；后半部分保留 Remote MCP、Agent REST / Python 客户端能力。
 它不包含任何访问令牌。
 公开路由返回 UTF-8 `text/plain` 原始 Markdown，方便网页文本读取器读取；MCP 资源仍标记为
-`text/markdown`。网站不为某个 AI 单独维护副本，不能读取链接或提取不完整时使用「复制完整 Skill」。
-也可读取同源仓库的 [Raw Skill](https://raw.githubusercontent.com/yoruuuchan/wechat-md-studio/master/skills/wechat-typesetter/SKILL.md)。
+`text/markdown`。网站不为某个 AI 单独维护副本。
 
 ## 普通用户：AI 画图表
 

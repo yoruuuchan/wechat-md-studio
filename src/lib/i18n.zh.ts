@@ -904,7 +904,7 @@ export const zh = {
   'ai.promptNote': '复制提示词，补上自己的主题和资料，再发给 AI。',
   'ai.promptAria': '写作提示词',
   'ai.copyPrompt': '复制提示词',
-  'ai.skillNote': 'AI 能打开链接时，发 Skill 地址就够了；读不了链接时，粘贴完整 Skill。',
+  'ai.skillNote': '提示词已附上芦苇和 GitHub 两个链接。AI 都读不了时，点「复制完整 Skill」粘贴给它。',
   'ai.skillLangNote': '写作 Skill 目前是中文；中英文界面共用同一份，语法示例即共同参照。',
   'ai.copyUrl': '复制 Skill 地址',
   'ai.copySkill': '复制完整 Skill',
@@ -917,7 +917,7 @@ export const zh = {
   'ai.label.url': 'Skill 地址',
   'ai.label.skill': '完整 Skill',
   'ai.promptBody':
-    '请根据下面的主题和资料，帮我写一篇可直接在芦苇使用的公众号文章。\n\n先读取写作 Skill：{url}\n按 Skill 前半部分的 Markdown 方言与图片规则写稿。只需写稿，无需登录、调用 API 或配置模型。若无法读取链接，请告诉我，我会粘贴完整 Skill。\n\n主题 / 目标读者 / 目的：\n[在这里补充]\n\n参考资料 / 需要保留的事实与图片：\n[在这里粘贴]\n\n篇幅 / 语气 / 其他要求：\n[在这里补充]\n\n请只输出可直接粘贴到芦苇左侧编辑器的 Markdown 源稿，不加解释，不把整篇包进代码块。不要编造事实、引用或图片地址；缺图片时用带图注的空地址占位。',
+    '请根据下面的主题和资料，帮我写一篇可直接在芦苇使用的公众号文章。\n\n先读写作 Skill 第一节，读完「交稿前检查」即可。第一个链接打不开或内容不全时，请读第二个。两处都读不全时，请我粘贴完整 Skill。\n{url}\n{fallbackUrl}\n\n按第一节的 Markdown 语法与图片规则写稿，无需登录、调用 API 或配置模型。\n\n主题 / 目标读者 / 目的\n[在这里补充]\n\n参考资料 / 需要保留的事实与图片\n[在这里粘贴]\n\n篇幅 / 语气 / 其他要求\n[在这里补充]\n\n请只输出可直接粘贴到芦苇左侧编辑器的 Markdown 源稿，不加解释，不把整篇包进代码块。不要编造事实、引用或图片地址。缺图片时用带图注的空地址占位。',
 
   // ---- AI 图表（外部 diagram-design-zh Skill 的入口）----
   'diagramSkill.title': 'AI 图表',

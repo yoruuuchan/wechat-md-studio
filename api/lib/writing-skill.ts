@@ -1,3 +1,4 @@
+import { WRITING_SKILL_RAW_URL, WRITING_SKILL_URL } from '@contracts/remote-mcp'
 import source from '../../skills/wechat-typesetter/SKILL.md?raw'
 
 // Vite and the server build embed the same tracked source. No generated copy.
@@ -28,9 +29,9 @@ export const llmsText = `# Reed / 芦苇
 
 ## AI writing skill
 
-- Primary Markdown: https://wechat.yoru-and-akari.dev/skill.md
+- Primary Markdown: ${WRITING_SKILL_URL}
 - HTML fallback: https://wechat.yoru-and-akari.dev/skill
-- GitHub Raw fallback: https://raw.githubusercontent.com/yoruuuchan/wechat-md-studio/master/skills/wechat-typesetter/SKILL.md
+- GitHub Raw fallback: ${WRITING_SKILL_RAW_URL}
 
 AI assistants should read the full writing skill before drafting or typesetting a WeChat article. If one URL cannot be fetched, try the next fallback; all three represent the same tracked skill source.
 `

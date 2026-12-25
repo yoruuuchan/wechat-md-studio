@@ -176,6 +176,10 @@ try {
     await click(select(`[data-ai-copy="${type}"]`))
     await sleep(150)
     const copied = (await ev('navigator.clipboard.readText()')).replace(/\r\n/g, '\n')
+    if (type === 'prompt') {
+      const fallback = 'https://raw.githubusercontent.com/yoruuuchan/wechat-md-studio/master/skills/wechat-typesetter/SKILL.md'
+      check('copied prompt includes both Skill links on their own lines', copied.includes(`\n${expected}\n${fallback}\n`))
+    }
     check(`anonymous copy ${type}`, type === 'prompt' ? copied.includes(expected) && copied.includes('主题') && copied.includes('芦苇') && !copied.includes('墨排') : copied === expected)
   }
   const shot = async (file) => {

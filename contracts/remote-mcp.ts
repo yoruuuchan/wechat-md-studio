@@ -36,3 +36,5 @@ export type RemoteMcpWriteResult =
 
 export const REMOTE_MCP_MAX_CHARS = 2_000_000
 export const WRITING_SKILL_URL = 'https://wechat.yoru-and-akari.dev/skill.md'
+export const WRITING_SKILL_RAW_URL =
+  'https://raw.githubusercontent.com/yoruuuchan/wechat-md-studio/master/skills/wechat-typesetter/SKILL.md'

@@ -913,7 +913,7 @@ export const en: Record<MsgKey, Msg> = {
   'ai.promptNote': 'Copy the prompt, add your topic and material, and send it to your AI.',
   'ai.promptAria': 'Writing prompt',
   'ai.copyPrompt': 'Copy prompt',
-  'ai.skillNote': 'If your AI can open links, the Skill URL is enough; if not, paste the full Skill.',
+  'ai.skillNote': 'The prompt includes links to Reed and GitHub. If your AI cannot read either one, use “Copy full Skill” and paste it into the chat.',
   'ai.skillLangNote': 'The writing Skill is currently in Chinese; both interfaces share that one source, and its syntax examples are the common reference.',
   'ai.copyUrl': 'Copy Skill URL',
   'ai.copySkill': 'Copy full Skill',
@@ -926,7 +926,7 @@ export const en: Record<MsgKey, Msg> = {
   'ai.label.url': 'Skill URL',
   'ai.label.skill': 'Full Skill',
   'ai.promptBody':
-    'Please write a WeChat Official Account article from the topic and material below, ready to use in Reed.\n\nFirst read the writing Skill: {url}\nFollow the Markdown dialect and image rules in the first half of the Skill. Writing is all that is needed — no login, no API calls, no model configuration. If you cannot open the link, tell me and I will paste the full Skill.\n\nTopic / audience / goal:\n[fill in here]\n\nReference material / facts and images to keep:\n[paste here]\n\nLength / tone / any other requirements:\n[fill in here]\n\nOutput only the Markdown source, ready to paste into the left editor in Reed — no commentary, and do not wrap the whole article in a code block. Do not invent facts, quotes or image URLs; when an image is missing, use an empty URL with a caption as a placeholder.',
+    'Please write a WeChat Official Account article from the topic and material below, ready to use in Reed.\n\nRead the first section of the writing Skill through its final checklist. If the first link fails or the section is incomplete, try the second link. If neither gives you the whole section, ask me to paste the full Skill.\n{url}\n{fallbackUrl}\n\nFollow the Markdown syntax and image rules in that section. You do not need to sign in, call an API or configure a model.\n\nTopic / audience / goal\n[fill in here]\n\nReference material / facts and images to keep\n[paste here]\n\nLength / tone / any other requirements\n[fill in here]\n\nOutput only the Markdown source, ready to paste into the left editor in Reed. Omit commentary and leave the article outside code blocks. Do not invent facts, quotes or image URLs. When an image is missing, use an empty URL with a caption as a placeholder.',
 
   // ---- AI diagram (entry for the external diagram-design-zh Skill) ----
   'diagramSkill.title': 'Diagram with AI',
