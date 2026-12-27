@@ -147,7 +147,7 @@ export function defaultGallery(
         .filter(Boolean)
         .join(';')
       const body = it.src
-        ? `<img src="${esc(it.src)}" width="${rw * 100}" height="${rh * 100}" style="display:block;width:100%;height:auto;" />`
+        ? `<img src="${esc(it.src)}" alt="${esc(it.alt ?? '')}" width="${rw * 100}" height="${rh * 100}" style="display:block;width:100%;height:auto;" />`
         : `<section style="width:100%;height:${placeholderH}px;box-sizing:border-box;border:1px dashed #B9DAFF;background:#F6FAFF;display:flex;align-items:center;justify-content:center;"><p style="margin:0;font-size:12px;letter-spacing:1px;color:#888888;text-indent:0;text-align:center;"><span leaf="">${t('theme.pendingImage')}</span></p></section>`
       const cap = it.alt
         ? `<p style="margin:6px 0 0;font-size:12px;line-height:1.5;letter-spacing:0.5px;text-align:center;text-indent:0;color:#888888;"><span leaf="">${esc(it.alt)}</span></p>`

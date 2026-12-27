@@ -14,7 +14,9 @@ export const writingSkillHtml = `<!doctype html>
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="description" content="芦苇公众号写作与协作 Skill：让 AI 按公众号排版规范直接生成或协作修改 Markdown 稿件。">
 <meta name="robots" content="index,follow">
+<link rel="icon" type="image/svg+xml" href="/favicon.svg">
 <title>芦苇 · 公众号写作与协作 Skill</title>
 <style>
 html{color-scheme:light dark}body{margin:0 auto;max-width:920px;padding:32px 24px;font:15px/1.75 ui-monospace,SFMono-Regular,Consolas,"Liberation Mono",monospace}nav{margin-bottom:20px;padding-bottom:12px;border-bottom:1px solid rgba(128,128,128,.25);font-family:system-ui,-apple-system,sans-serif;font-size:13px}nav a{color:inherit;opacity:.75;text-decoration:none}nav a:hover{opacity:1;text-decoration:underline}pre{white-space:pre-wrap;overflow-wrap:anywhere;margin:0}

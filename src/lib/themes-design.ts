@@ -134,7 +134,7 @@ function galleryBlock(style: GalleryStyle) {
           .filter(Boolean)
           .join(';')
         const body = it.src
-          ? `<img src="${esc(it.src)}" width="${rw * 100}" height="${rh * 100}" style="display:block;width:100%;max-width:100%;height:auto;${style.imgStyle}" />`
+          ? `<img src="${esc(it.src)}" alt="${esc(it.alt ?? '')}" width="${rw * 100}" height="${rh * 100}" style="display:block;width:100%;max-width:100%;height:auto;${style.imgStyle}" />`
           : `<p style="margin:0;padding:${placeholderPad}% 0;box-sizing:border-box;border:1px solid ${style.placeholderBorder};background:${style.placeholderBg};font-size:12px;line-height:1.5;letter-spacing:.08em;color:${style.hintColor};text-indent:0;text-align:center;"><span leaf="">${t('theme.pendingImage')}</span></p>`
         const cap = it.alt
           ? `<p style="margin:6px 0 0;${style.cellCaptionStyle}"><span leaf="">${esc(it.alt)}</span></p>`
@@ -277,7 +277,7 @@ export const yoruTypeTheme: Theme & ThemeExtensions = {
     const capStyle = `margin:24px 0;font-size:13px;line-height:1.55;letter-spacing:.04em;text-align:center;text-indent:0;color:${YORU_INK_3};`
     const cap = `<p style="${capStyle}">${figureCaption(caption, `font-family:${MONO};font-size:12px;color:${YORU_ACCENT};letter-spacing:.08em;`, 'letter-spacing:.04em;')}</p>`
     if (!src) return `<p style="margin:26px 20px;font-size:13px;line-height:1.55;letter-spacing:.04em;text-align:center;text-indent:0;color:${YORU_INK_3};">${plainCaption(caption)}</p>`
-    return `<section style="margin:0 20px 30px;"><p style="margin:24px 0;text-align:center;text-indent:0;"><img src="${esc(src)}" style="display:block;width:100%;max-width:100%;height:auto;border:1px solid ${YORU_LINE_2};border-radius:2px;box-shadow:0 1px 2px rgba(17,24,39,.05),0 8px 24px rgba(17,24,39,.07);" /></p>${cap}</section>`
+    return `<section style="margin:0 20px 30px;"><p style="margin:24px 0;text-align:center;text-indent:0;"><img src="${esc(src)}" alt="${esc(caption)}" style="display:block;width:100%;max-width:100%;height:auto;border:1px solid ${YORU_LINE_2};border-radius:2px;box-shadow:0 1px 2px rgba(17,24,39,.05),0 8px 24px rgba(17,24,39,.07);" /></p>${cap}</section>`
   },
 
   carousel: (title, caption, items, ratio) => {
@@ -438,7 +438,7 @@ export const paperEditorialTheme: Theme & ThemeExtensions = {
     const capStyle = `margin:24px 0;font-family:${PAPER_SANS};font-size:12px;line-height:1.55;letter-spacing:.14em;text-align:left;text-indent:0;color:${PAPER_MUTED};`
     const cap = `<p style="${capStyle}">${figureCaption(caption, `font-family:${MONO};font-size:12px;color:${PAPER_RUST};letter-spacing:.06em;`, 'letter-spacing:.14em;')}</p>`
     if (!src) return `<p style="margin:26px 20px;font-family:${PAPER_SANS};font-size:12px;line-height:1.55;letter-spacing:.14em;text-align:left;text-indent:0;color:${PAPER_MUTED};">${plainCaption(caption)}</p>`
-    return `<section style="margin:0 20px 32px;"><p style="margin:24px 0;text-align:center;text-indent:0;"><img src="${esc(src)}" style="display:block;max-width:100%;height:auto;margin:0 auto;border:1px solid ${PAPER_FRAME};border-radius:0;" /></p>${cap}</section>`
+    return `<section style="margin:0 20px 32px;"><p style="margin:24px 0;text-align:center;text-indent:0;"><img src="${esc(src)}" alt="${esc(caption)}" style="display:block;max-width:100%;height:auto;margin:0 auto;border:1px solid ${PAPER_FRAME};border-radius:0;" /></p>${cap}</section>`
   },
 
   carousel: (title, caption, items, ratio) => {
@@ -598,7 +598,7 @@ export const consoleAkariTheme: Theme & ThemeExtensions = {
     const capStyle = `margin:24px 0;font-size:12px;line-height:1.55;letter-spacing:.04em;text-align:center;text-indent:0;color:${CONSOLE_INK_3};`
     const cap = `<p style="${capStyle}">${figureCaption(caption, `font-family:${MONO};font-size:12px;color:${CONSOLE_PRIMARY};letter-spacing:.04em;`, 'letter-spacing:.04em;')}</p>`
     if (!src) return `<p style="margin:24px 20px;font-size:12px;line-height:1.55;letter-spacing:.04em;text-align:center;text-indent:0;color:${CONSOLE_INK_3};">${plainCaption(caption)}</p>`
-    return `<section style="margin:0 20px 28px;"><p style="margin:24px 0;text-align:center;text-indent:0;"><img src="${esc(src)}" style="display:block;max-width:100%;height:auto;margin:0 auto;border:1px solid ${CONSOLE_LINE};border-radius:12px;" /></p>${cap}</section>`
+    return `<section style="margin:0 20px 28px;"><p style="margin:24px 0;text-align:center;text-indent:0;"><img src="${esc(src)}" alt="${esc(caption)}" style="display:block;max-width:100%;height:auto;margin:0 auto;border:1px solid ${CONSOLE_LINE};border-radius:12px;" /></p>${cap}</section>`
   },
 
   carousel: (title, caption, items, ratio) => {
@@ -796,7 +796,7 @@ export const kunlunSnowlineTheme: Theme & ThemeExtensions = {
     if (!src) {
       return `<p style="margin:26px 20px;font-family:${KUNLUN_MONO};font-size:11px;line-height:1.6;letter-spacing:.12em;text-align:left;text-indent:0;color:${KUNLUN_INK_500};">${plainCaption(caption)}</p>`
     }
-    return `<section style="margin:0 20px 30px;"><p style="margin:24px 0;text-align:center;text-indent:0;"><img src="${esc(src)}" style="display:block;width:100%;max-width:100%;height:auto;border:1px solid ${KUNLUN_LINE_STRONG};border-radius:2px;" /></p>${cap}</section>`
+    return `<section style="margin:0 20px 30px;"><p style="margin:24px 0;text-align:center;text-indent:0;"><img src="${esc(src)}" alt="${esc(caption)}" style="display:block;width:100%;max-width:100%;height:auto;border:1px solid ${KUNLUN_LINE_STRONG};border-radius:2px;" /></p>${cap}</section>`
   },
 
   carousel: (title, caption, items, ratio) => {
@@ -966,7 +966,7 @@ export const riftDaybreakTheme: Theme & ThemeExtensions = {
     if (!src) {
       return `<p style="margin:26px 20px;font-family:${RIFT_MONO};font-size:11px;line-height:1.6;letter-spacing:.12em;text-transform:uppercase;text-align:left;text-indent:0;color:${RIFT_INK_3};">${plainCaption(caption)}</p>`
     }
-    return `<section style="margin:0 20px 30px;"><p style="margin:24px 0;text-align:center;text-indent:0;"><img src="${esc(src)}" style="display:block;width:100%;max-width:100%;height:auto;border:1px solid ${RIFT_GLASS_BORDER};border-radius:18px;box-shadow:0 6px 18px rgba(20,45,95,.08);" /></p>${cap}</section>`
+    return `<section style="margin:0 20px 30px;"><p style="margin:24px 0;text-align:center;text-indent:0;"><img src="${esc(src)}" alt="${esc(caption)}" style="display:block;width:100%;max-width:100%;height:auto;border:1px solid ${RIFT_GLASS_BORDER};border-radius:18px;box-shadow:0 6px 18px rgba(20,45,95,.08);" /></p>${cap}</section>`
   },
 
   carousel: (title, caption, items, ratio) => {
@@ -1136,7 +1136,7 @@ export const coreFrostTheme: Theme & ThemeExtensions = {
     if (!src) {
       return `<p style="margin:26px 20px;font-family:${CORE_MONO};font-size:11.5px;line-height:1.6;letter-spacing:.04em;text-transform:lowercase;text-align:left;text-indent:0;color:${CORE_MUTED};">${plainCaption(caption)}</p>`
     }
-    return `<section style="margin:0 20px 30px;"><p style="margin:24px 0;text-align:center;text-indent:0;"><img src="${esc(src)}" style="display:block;width:100%;max-width:100%;height:auto;border:1px solid ${CORE_INK};box-shadow:2px 2px 0 ${CORE_INK};" /></p>${cap}</section>`
+    return `<section style="margin:0 20px 30px;"><p style="margin:24px 0;text-align:center;text-indent:0;"><img src="${esc(src)}" alt="${esc(caption)}" style="display:block;width:100%;max-width:100%;height:auto;border:1px solid ${CORE_INK};box-shadow:2px 2px 0 ${CORE_INK};" /></p>${cap}</section>`
   },
 
   carousel: (title, caption, items, ratio) => {
@@ -1312,7 +1312,7 @@ export const aozoraDaylightTheme: Theme & ThemeExtensions = {
     if (!src) {
       return `<p style="margin:26px 20px;font-family:${AOZORA_MONO};font-size:11px;line-height:1.6;letter-spacing:.16em;text-align:center;text-indent:0;color:${AOZORA_MUTED};">${plainCaption(caption)}</p>`
     }
-    return `<section style="margin:0 20px 30px;"><p style="margin:24px 0;text-align:center;text-indent:0;"><img src="${esc(src)}" style="display:block;max-width:100%;height:auto;margin:0 auto;border:1px solid ${AOZORA_GLASS_STROKE};border-radius:20px;box-shadow:0 6px 18px rgba(10,68,140,.12);" /></p>${cap}</section>`
+    return `<section style="margin:0 20px 30px;"><p style="margin:24px 0;text-align:center;text-indent:0;"><img src="${esc(src)}" alt="${esc(caption)}" style="display:block;max-width:100%;height:auto;margin:0 auto;border:1px solid ${AOZORA_GLASS_STROKE};border-radius:20px;box-shadow:0 6px 18px rgba(10,68,140,.12);" /></p>${cap}</section>`
   },
 
   carousel: (title, caption, items, ratio) => {
@@ -1509,7 +1509,7 @@ export const kihonGinTheme: Theme & ThemeExtensions = {
     if (!src) {
       return `<p style="margin:26px 20px;font-family:${KIHON_DISPLAY};font-size:12px;line-height:1.5;letter-spacing:0;text-align:left;text-indent:0;color:${KIHON_MUTED};">${plainCaption(caption)}</p>`
     }
-    return `<section style="margin:0 20px 30px;"><section style="margin:24px 0;padding:8px;${KIHON_CARD_FILL}border:1px solid ${KIHON_LINE};border-radius:10px;${KIHON_CARD_SHADOW}"><img src="${esc(src)}" style="display:block;max-width:100%;height:auto;margin:0 auto;border:1px solid ${KIHON_LINE};border-radius:6px;" /></section>${cap}</section>`
+    return `<section style="margin:0 20px 30px;"><section style="margin:24px 0;padding:8px;${KIHON_CARD_FILL}border:1px solid ${KIHON_LINE};border-radius:10px;${KIHON_CARD_SHADOW}"><img src="${esc(src)}" alt="${esc(caption)}" style="display:block;max-width:100%;height:auto;margin:0 auto;border:1px solid ${KIHON_LINE};border-radius:6px;" /></section>${cap}</section>`
   },
 
   carousel: (title, caption, items, ratio) => {

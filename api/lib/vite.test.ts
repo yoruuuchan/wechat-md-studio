@@ -196,10 +196,15 @@ describe("serveStaticFiles", () => {
     expect(first.headers.get("Cache-Control")).toBe("no-cache");
     expect(await first.text()).toContain("Cached SPA");
 
-    const second = await app.request("/editor/123");
+    const second = await app.request("/terms");
     expect(second.status).toBe(200);
     expect(second.headers.get("Cache-Control")).toBe("no-cache");
     expect(await second.text()).toContain("Cached SPA");
+
+    const unknownRoute = await app.request("/does-not-exist");
+    expect(unknownRoute.status).toBe(404);
+    expect(unknownRoute.headers.get("Cache-Control")).toBe("no-cache");
+    expect(await unknownRoute.text()).toContain("Cached SPA");
 
     expect(readSpy).toHaveBeenCalledTimes(1);
 

@@ -131,7 +131,7 @@ export function carouselStrip(
   return `<section style="margin:0;padding:0 0 6px;overflow-x:auto;white-space:nowrap;">${items
     .map((it, i) => {
       const img = it.src
-        ? `<img src="${esc(it.src)}" width="${f.width}" height="${f.height}" style="display:block;width:100%;height:auto;${imgExtra}" />`
+        ? `<img src="${esc(it.src)}" alt="${esc(it.alt ?? '')}" width="${f.width}" height="${f.height}" style="display:block;width:100%;height:auto;${imgExtra}" />`
         : `<p style="margin:0;padding:${placeholderPad}% 0;box-sizing:border-box;border:1px dashed ${opts.placeholderBorder};background:${opts.placeholderBg};font-size:12px;line-height:1.5;letter-spacing:1px;color:${opts.hintColor};text-align:center;text-indent:0;"><span leaf="">${t('theme.pendingImage')}</span></p>`
       const cap = it.alt
         ? `<p style="margin:8px 0 0;font-size:12px;line-height:1.5;letter-spacing:0.5px;text-align:center;text-indent:0;color:${opts.captionColor};"><span leaf="">${esc(it.alt)}</span></p>`
@@ -484,7 +484,7 @@ export function makeImageBlock(opts: {
     if (!src) {
       return `<p style="margin:24px 0;font-size:12px;line-height:1.6;letter-spacing:1px;text-align:center;text-indent:0;color:${opts.captionColor};"><span leaf="">${esc(caption)}</span></p>`
     }
-    const img = `<img src="${esc(src)}" style="display:block;width:100%;height:auto;${opts.imgStyle}" />`
+    const img = `<img src="${esc(src)}" alt="${esc(caption)}" style="display:block;width:100%;height:auto;${opts.imgStyle}" />`
     const figure = opts.wrapperStyle
       ? `<section style="margin:24px 0;${opts.wrapperStyle}">${img}</section>`
       : `<p style="margin:24px 0;text-align:center;text-indent:0;">${img}</p>`

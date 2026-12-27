@@ -1301,10 +1301,15 @@ export const zh = {
     '复制到公众号时，微信会自行转存图片；那一步之后文章就不再依赖本站的存储。反过来说，如果在微信转存完成前就发布、而本站的匿名图刚好被回收了，正文会裂图——这是使用风险，发布前自己核对。',
   'terms.liability.b3': '服务按「现状」提供，可能随时变更、限流或下线，不承诺可用性。软件本身无担保，见仓库根目录 LICENSE（AGPL-3.0-or-later）第 15 条。',
   'terms.liability.b4': '模板库的 {n} 套主题各自的作者与许可证保留在 [致谢页](/references) 和仓库的 `LICENSES/`；把某套主题用到你自己的项目里时，许可义务在你那边。',
+  'terms.privacy.title': 'Cookie、日志与基础设施',
+  'terms.privacy.eyebrow': '隐私与数据流向',
+  'terms.privacy.b1': '常规浏览与本地排版**不设置任何 Cookie**，也没有第三方广告或追踪统计脚本。只有在匿名上传图片或开启「AI 协作连接」时，服务端会下发仅用于配额与权限隔离的必要功能 Cookie（`mopai_vid`）；站长登录会下发会话 Cookie（`mopai_sid`）。',
+  'terms.privacy.b2': '通过站内反馈表单提交时，服务端会在转发邮件与限流日志中附带请求 IP 与浏览器标识（User-Agent），仅用于防刷限流与排查故障。',
+  'terms.privacy.b3': '本站公开图床托管在 Cloudflare R2，站内反馈邮件经 Resend 转发，公网入口经 Cloudflare Tunnel 承载。',
   'terms.selfhost.title': '想要完全不同的责任边界',
   'terms.selfhost.eyebrow': '自托管',
   'terms.selfhost.p1': '本站源码全部开源（AGPL-3.0-or-later）。自己部署一份，存储桶、域名、额度和日志都在你自己手里，这一页的内容对你就不再适用了。部署步骤在仓库的 `docs/configuration.md` 和 `HANDOFF.md`。',
-  'terms.footer': '本页截至 2026-10-09。有措辞不当或者和实现不符的地方，开个 issue 或提交站内反馈，都会改。',
+  'terms.footer': '本页截至 2026-12-27。有措辞不当或者和实现不符的地方，开个 issue 或提交站内反馈，都会改。',
 
   // ---- 致谢 ----
   'refs.title': '致谢',

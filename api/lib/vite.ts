@@ -18,6 +18,23 @@ type App = Hono<{ Bindings: HttpBindings }>;
  * and so does any write method, because a POST to an unknown path never reached
  * a route.
  */
+/** Known client-side SPA routes served with HTTP 200; unknown extensionless paths render NotFound with HTTP 404. */
+const KNOWN_SPA_ROUTES = new Set([
+  "/",
+  "/login",
+  "/materials",
+  "/drafts",
+  "/themes",
+  "/references",
+  "/terms",
+  "/feedback",
+]);
+
+export function isKnownSpaRoute(pathname: string): boolean {
+  const normalized = pathname.length > 1 ? pathname.replace(/\/+$/, "") : pathname;
+  return KNOWN_SPA_ROUTES.has(normalized);
+}
+
 export function spaFallbackFor(method: string, pathname: string): boolean {
   if (method !== "GET" && method !== "HEAD") return false;
   const last = pathname.split("/").pop() ?? "";
@@ -45,7 +62,9 @@ export function staticCacheControl(pathname: string): string {
   if (
     pathname.startsWith("/card-templates/") ||
     pathname.startsWith("/diagram-examples/") ||
-    pathname === "/favicon.svg"
+    pathname === "/favicon.svg" ||
+    pathname === "/apple-touch-icon.png" ||
+    pathname === "/og-image.png"
   ) {
     return "public, max-age=86400";
   }
@@ -103,6 +122,6 @@ export function serveStaticFiles(app: App, options?: { root?: string }) {
       return c.json({ error: "Not Found" }, 404);
     }
     c.header("Cache-Control", "no-cache");
-    return c.html(content);
+    return c.html(content, isKnownSpaRoute(c.req.path) ? 200 : 404);
   });
 }

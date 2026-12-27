@@ -224,13 +224,21 @@ export default function Terms() {
           </ul>
         </Section>
 
+        <Section title={t('terms.privacy.title')} eyebrow={t('terms.privacy.eyebrow')}>
+          <ul className="space-y-2">
+            <Bullet><RichText text={t('terms.privacy.b1')} /></Bullet>
+            <Bullet><RichText text={t('terms.privacy.b2')} /></Bullet>
+            <Bullet><RichText text={t('terms.privacy.b3')} /></Bullet>
+          </ul>
+        </Section>
+
         <Section title={t('terms.selfhost.title')} eyebrow={t('terms.selfhost.eyebrow')}>
           <p>
             <RichText text={t('terms.selfhost.p1')} />
           </p>
         </Section>
 
-        <p className="mt-2 text-center text-[11.5px] leading-relaxed" style={{ color: 'var(--ink-4)' }}>
+        <p className="mt-2 text-center text-[11.5px] leading-relaxed" style={{ color: 'var(--ink-3)' }}>
           {t('terms.footer')}
         </p>
       </main>

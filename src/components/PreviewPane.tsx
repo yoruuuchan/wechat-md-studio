@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useImperativeHandle, useMemo, useRef, forwardRef, type ClipboardEvent } from 'react'
+import { Link } from 'react-router'
 import { toast } from 'sonner'
 import type { Block, RenderStats } from '@/lib/types'
 import { articleLine, usePreviewEdit } from '@/lib/preview-edit'
@@ -211,13 +212,13 @@ const PreviewPane = forwardRef<PreviewScrollHandle, Props>(function PreviewPane(
       <div
         ref={scrollerRef}
         onScroll={() => onScrollRef.current?.()}
-        className="min-h-0 flex-1 overflow-y-auto"
+        className="min-h-0 flex-1 overflow-auto"
         style={{ background: 'var(--bg-sunken)', boxShadow: 'var(--shadow-inset)' }}
       >
-        <div className="flex justify-center px-4 py-6">
+        <div className="flex justify-center px-2 py-4 sm:px-4 sm:py-6">
           <div
             className="shrink-0 rounded-[4px] bg-white transition-all duration-300"
-            style={{ width, boxShadow: 'var(--shadow-lifted)' }}
+            style={{ width, maxWidth: width <= 375 ? '100%' : undefined, boxShadow: 'var(--shadow-lifted)' }}
           >
             <div ref={contentRef} data-preview-article className="px-1 py-6" {...edit}
               onCopy={handleCopy} dangerouslySetInnerHTML={article} />
@@ -232,11 +233,16 @@ const PreviewPane = forwardRef<PreviewScrollHandle, Props>(function PreviewPane(
         >
           {statusText}
         </span>
-        <span className="shrink-0 whitespace-nowrap tabular-nums" style={{ fontFamily: 'var(--font-mono)' }}>
-          {t('preview.chars', { n: stats.chars })} · {t('preview.images', { n: stats.images })}
-          {stats.carousels ? ` · ${t('preview.carousels', { n: stats.carousels })}` : ''}
-          {stats.galleries ? ` · ${t('preview.galleries', { n: stats.galleries })}` : ''}
-        </span>
+        <div className="flex shrink-0 items-center gap-2.5 whitespace-nowrap">
+          <span className="tabular-nums" style={{ fontFamily: 'var(--font-mono)' }}>
+            {t('preview.chars', { n: stats.chars })} · {t('preview.images', { n: stats.images })}
+            {stats.carousels ? ` · ${t('preview.carousels', { n: stats.carousels })}` : ''}
+            {stats.galleries ? ` · ${t('preview.galleries', { n: stats.galleries })}` : ''}
+          </span>
+          <Link to="/terms" className="text-ink-3 hover:text-ink-1 hover:underline underline-offset-2">
+            {t('terms.title')}
+          </Link>
+        </div>
       </div>
     </div>
   )

@@ -119,7 +119,7 @@ export default function Feedback() {
                 aria-describedby="feedback-message-help"
               />
             </label>
-            <p id="feedback-message-help" className="text-[11px] leading-relaxed" style={{ color: 'var(--ink-4)' }}>
+            <p id="feedback-message-help" className="text-[11px] leading-relaxed" style={{ color: 'var(--ink-3)' }}>
               {t('feedback.complaintNote')}
             </p>
 
@@ -139,7 +139,7 @@ export default function Feedback() {
                 aria-describedby="feedback-contact-help"
               />
             </label>
-            <p id="feedback-contact-help" className="text-[11px] leading-relaxed" style={{ color: 'var(--ink-4)' }}>
+            <p id="feedback-contact-help" className="text-[11px] leading-relaxed" style={{ color: 'var(--ink-3)' }}>
               {t('feedback.contactNote')}
             </p>
 
@@ -165,20 +165,20 @@ export default function Feedback() {
               >
                 {state === 'submitting' ? t('feedback.submitting') : t('feedback.submit')}
               </button>
-              <p className="text-[11px] leading-relaxed" style={{ color: 'var(--ink-4)' }}>
+              <p className="text-[11px] leading-relaxed" style={{ color: 'var(--ink-3)' }}>
                 {t('feedback.privacy')}
               </p>
             </div>
 
             {errorKey && (
-              <p role="alert" data-feedback-error className="text-[12px]" style={{ color: 'var(--error-500)' }}>
+              <p role="alert" data-feedback-error className="text-[12px]" style={{ color: 'var(--error-700)' }}>
                 {t(errorKey)}
               </p>
             )}
           </form>
         )}
 
-        <p className="mt-4 text-[11.5px] leading-relaxed" style={{ color: 'var(--ink-4)' }}>
+        <p className="mt-4 text-[11.5px] leading-relaxed" style={{ color: 'var(--ink-3)' }}>
           <Link to="/terms" className="text-brand underline decoration-brand/40 underline-offset-2">
             {t('feedback.termsLink')}
           </Link>

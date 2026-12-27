@@ -1328,12 +1328,20 @@ export const en: Record<MsgKey, Msg> = {
     'The service is provided “as is”, may change, throttle or go offline at any time, and availability is not promised. The software carries no warranty; see section 15 of the LICENSE (AGPL-3.0-or-later) at the repository root.',
   'terms.liability.b4':
     'The {n} themes in the library each carry their own author and licence, kept on the [acknowledgements page](/references) and in the repository’s `LICENSES/`; using a theme in your own project puts the licence duties on you.',
+  'terms.privacy.title': 'Cookies, logs and infrastructure',
+  'terms.privacy.eyebrow': 'Privacy & processors',
+  'terms.privacy.b1':
+    'Normal browsing and local typesetting set **no cookies** and load no third-party analytics or ad trackers. Strictly necessary functional cookies are issued only when needed: `mopai_vid` when an anonymous visitor uploads an image or creates an AI collaboration link (for quota and access scoping), and `mopai_sid` when the site owner signs in.',
+  'terms.privacy.b2':
+    'Submitting the in-site feedback form includes the request IP and User-Agent in rate-limit logs and the forwarded email, strictly for anti-spam protection and troubleshooting.',
+  'terms.privacy.b3':
+    'Public uploaded images are stored on Cloudflare R2, feedback emails are relayed via Resend, and public traffic is routed through Cloudflare Tunnel.',
   'terms.selfhost.title': 'Want completely different boundaries?',
   'terms.selfhost.eyebrow': 'Self-hosting',
   'terms.selfhost.p1':
     'The source is fully open (AGPL-3.0-or-later). Deploy your own copy and the bucket, domain, quotas and logs are all yours — this page no longer applies to you. Deployment steps are in the repository’s `docs/configuration.md` and `HANDOFF.md`.',
   'terms.footer':
-    'This page is current as of 2026-10-09. If wording is off or does not match the implementation, open an issue or send in-site feedback — both get fixed.',
+    'This page is current as of 2026-12-27. If wording is off or does not match the implementation, open an issue or send in-site feedback — both get fixed.',
 
   // ---- acknowledgements ----
   'refs.title': 'Acknowledgements',
