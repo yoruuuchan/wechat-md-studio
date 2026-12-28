@@ -13,6 +13,8 @@ For a book club recap, you might keep the full story on WeChat, feature three re
 
 **[Open Reed](https://wechat.yoru-and-akari.dev)** · [Browse themes](https://wechat.yoru-and-akari.dev/themes) · [Try Motion](https://wechat.yoru-and-akari.dev/motion/) · [Full feature list](docs/features_EN.md)
 
+https://github.com/user-attachments/assets/b62198c9-acfc-4364-8dc0-5d027a9a897e
+
 ![The same book club recap as Markdown, a WeChat article, Xiaohongshu cards and a long image](docs/images/reed-one-source-three-outputs.png)
 
 <details>
@@ -214,6 +216,8 @@ The library contains **227 themes**: 3 originals and 224 adapted from 9 upstream
 
 See [THEME-SOURCES](THEME-SOURCES.md) for the audit. Project acknowledgements and adaptation notes come from [credits.ts](src/lib/credits.ts) and appear in [References](https://wechat.yoru-and-akari.dev/references) and [LICENSES/NOTICE](LICENSES/NOTICE.md).
 <!-- END GENERATED: readme-theme-sources -->
+
+Promo video music: *House Vibez* by Lily J (Mixkit Stock Music Free License). Sound effects include Freesound CC-BY assets: [*Whoosh Simpler*](https://freesound.org/people/original_sound/sounds/364660/) by original_sound (CC-BY-3.0), [*Deal.ogg*](https://freesound.org/people/egomassive/sounds/536784/) (original recording by F4ngy, CC-BY-3.0), and [*Bright Synth Ping*](https://freesound.org/people/subquire/sounds/833599/) by subquire (CC-BY-4.0); remaining SFX are CC0.
 
 [Feature list](docs/features_EN.md) · [Documents and editor](docs/documents.md) · [Xiaohongshu cards](docs/xhs-cards.md) · [Template file format](docs/card-template-format.md) · [Long images](docs/long-image.md) · [Interactive stories](docs/motion.md) · [Brand and compatibility](docs/branding.md)
 

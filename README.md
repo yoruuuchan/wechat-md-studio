@@ -12,6 +12,8 @@
 
 **[打开芦苇](https://wechat.yoru-and-akari.dev)** · [浏览主题库](https://wechat.yoru-and-akari.dev/themes) · [体验推文动效](https://wechat.yoru-and-akari.dev/motion/) · [完整功能清单](docs/features.md)
 
+https://github.com/user-attachments/assets/b62198c9-acfc-4364-8dc0-5d027a9a897e
+
 ![《与春天一起读书》的 Markdown 原稿、公众号排版、小红书卡片和活动长图](docs/images/reed-one-source-three-outputs.png)
 
 <details>
@@ -211,6 +213,8 @@ PowerShell 下用 `Copy-Item .env.example .env` 复制配置。**先删掉 `.env
 
 主题审计见 [THEME-SOURCES](THEME-SOURCES.md)；工程借鉴、取舍与完整致谢由 [credits.ts](src/lib/credits.ts) 驱动 [References](https://wechat.yoru-and-akari.dev/references) 与 [LICENSES/NOTICE](LICENSES/NOTICE.md)。
 <!-- END GENERATED: readme-theme-sources -->
+
+宣传片配乐为 Mixkit 免费许可的 *House Vibez*（Lily J）；部分音效来自 Freesound：[*Whoosh Simpler*](https://freesound.org/people/original_sound/sounds/364660/)（original_sound，CC-BY-3.0）、[*Deal.ogg*](https://freesound.org/people/egomassive/sounds/536784/)（原录 F4ngy，CC-BY-3.0）、[*Bright Synth Ping*](https://freesound.org/people/subquire/sounds/833599/)（subquire，CC-BY-4.0），其余音效为 CC0。
 
 [功能清单](docs/features.md) · [稿件与编辑器](docs/documents.md) · [小红书卡片](docs/xhs-cards.md) · [模板文件格式](docs/card-template-format.md) · [长图](docs/long-image.md) · [推文动效](docs/motion.md) · [品牌与兼容标识](docs/branding.md)
 
